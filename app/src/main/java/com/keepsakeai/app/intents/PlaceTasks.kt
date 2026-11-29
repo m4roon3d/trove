@@ -119,7 +119,7 @@ object PlaceAlerts {
         val bucket = places.sortedByDescending { it.createdAt }.take(95 - errands.size).map { m ->
             Geofence.Builder()
                 .setRequestId("${com.keepsakeai.app.places.BucketList.FENCE_PREFIX}${m.id}")
-                .setCircularRegion(m.lat!!, m.lng!!, BUCKET_RADIUS_M)
+                .setCircularRegion(com.keepsakeai.app.places.BucketList.spot(m)!!.first, com.keepsakeai.app.places.BucketList.spot(m)!!.second, BUCKET_RADIUS_M)
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
                 .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
                 .build()

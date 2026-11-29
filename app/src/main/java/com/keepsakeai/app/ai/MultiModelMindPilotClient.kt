@@ -156,12 +156,16 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 **Steps**: 2-5 short numbered steps (app or website), with a direct link [Cancel page](url) to the account or
                 cancellation page if there is one. **Good to know**: one line on refunds or when access ends.
             """
+            "address" -> """
+                What is the full street address of "$subject"${near?.let { " in or near $it" } ?: ""}? Use Google Search.
+                Reply with ONLY the address on one line (building, street, area, city, PIN), or NONE if you can't find this exact place.
+            """
             "nearby" -> """
                 List up to 3 real, currently open places that are "$subject" closest to $near. Use Google Search.
                 Reply ONLY with JSON: [{"name": "...", "area": "neighbourhood, city"}]. No other text.
             """
             else -> return@withContext null
-        }.trimIndent() + if (type != "nearby") "\nNo preamble. Don't invent links or prices; leave a part out if you found nothing." else ""
+        }.trimIndent() + if (type != "nearby" && type != "address") "\nNo preamble. Don't invent links or prices; leave a part out if you found nothing." else ""
         val r = callGemini(key, task, grounded = true, feature = "help with $type")
         if (r.isError || r.content.isBlank()) null else r.content.trim()
     }

@@ -45,8 +45,27 @@ object BucketList {
     fun isWatch(m: MemoryEntity) = TO_WATCH in tags(m) && !isDone(m)
     fun canTickOff(m: MemoryEntity) = (TO_TRY in tags(m) || TO_WATCH in tags(m))
 
-    /** Places that can be watched for: on the list and with coordinates. */
-    fun placesToWatch(all: List<MemoryEntity>): List<MemoryEntity> = all.filter { isPlace(it) && it.lat != null && it.lng != null }
+    private val spotLine = Regex("""(?m)^Spot: (-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)(?: \((.*)\))?$""")
+    private val legacyLine = Regex("""(?m)^Location: (-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?) \(near (.*)\)$""")
+
+    /**
+     * Where the place itself is (not where you were when you saved it). A "Spot:" line, or an older card's
+     * Location line only when it names the place.
+     */
+    fun spot(m: MemoryEntity): Pair<Double, Double>? {
+        spotLine.find(m.rawContent)?.let { return it.groupValues[1].toDouble() to it.groupValues[2].toDouble() }
+        val name = CoverPhotos.subject(m) ?: return null
+        val legacy = legacyLine.find(m.rawContent) ?: return null
+        return if (legacy.groupValues[3].trim().equals(name.trim(), true)) legacy.groupValues[1].toDouble() to legacy.groupValues[2].toDouble() else null
+    }
+
+    fun withSpot(raw: String, lat: Double, lng: Double, label: String): String {
+        val line = String.format(java.util.Locale.US, "Spot: %.5f, %.5f (%s)", lat, lng, label.replace(Regex("[()\\n]"), " ").trim())
+        return if (spotLine.containsMatchIn(raw)) raw.replace(spotLine, line) else raw.trimEnd() + "\n\n" + line
+    }
+
+    /** Places that can be watched for: on the list and with the place's own coordinates. */
+    fun placesToWatch(all: List<MemoryEntity>): List<MemoryEntity> = all.filter { isPlace(it) && spot(it) != null }
 
     fun withDone(m: MemoryEntity, done: Boolean): MemoryEntity {
         val t = m.tagsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() && !it.equals(DONE, true) }

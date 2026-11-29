@@ -346,6 +346,33 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            if (com.keepsakeai.app.places.BucketList.isPlace(m)) item {
+                val spot = com.keepsakeai.app.places.BucketList.spot(m)
+                val watching = com.keepsakeai.app.intents.PlaceAlerts.canWatch(context)
+                var spotDialog by remember(m.id) { mutableStateOf(false) }
+                var spotText by remember(m.id) { mutableStateOf("") }
+                GlassCard(Modifier.fillMaxWidth(), onClick = { spotDialog = true }) {
+                    Text(
+                        when { !watching -> "Nearby reminder off"; spot == null -> "Nearby reminder off"; else -> "Nearby reminder on" },
+                        fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = if (watching && spot != null) c.text else Flow.Rose
+                    )
+                    Text(
+                        when {
+                            !watching -> "trove needs location set to \"Allow all the time\". Turn on errand alerts in Settings."
+                            spot == null -> "trove couldn't find where ${com.keepsakeai.app.places.BucketList.name(m)} is. Tap to type its area or address."
+                            else -> "You'll get a nudge within ${com.keepsakeai.app.intents.PlaceAlerts.BUCKET_RADIUS_M.toInt()} m of it. Tap to move the pin."
+                        },
+                        fontSize = Ts.meta, color = c.muted
+                    )
+                }
+                if (spotDialog) AlertDialog(
+                    onDismissRequest = { spotDialog = false },
+                    title = { Text("Where is ${com.keepsakeai.app.places.BucketList.name(m)}?") },
+                    text = { GlassField(spotText, { spotText = it }, "Area or address, e.g. JP Nagar 2nd Phase") },
+                    confirmButton = { TextButton(onClick = { viewModel.setSpot(m, spotText); spotDialog = false }, enabled = spotText.trim().length >= 3) { Text("Save") } },
+                    dismissButton = { TextButton(onClick = { spotDialog = false }) { Text("Cancel") } }
+                )
+            }
             if (com.keepsakeai.app.places.BucketList.canTickOff(m)) item {
                 val done = com.keepsakeai.app.places.BucketList.isDone(m)
                 val isPlace = "to try" in m.tagsCsv.lowercase()

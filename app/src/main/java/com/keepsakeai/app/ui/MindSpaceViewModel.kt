@@ -112,6 +112,22 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /** Names the place a memory was kept at: rewrites its Location line, and files it under Places. */
+    /** Pins a bucket-list place to where it really is, from a name or address you type. */
+    fun setSpot(m: MemoryEntity, where: String, onDone: (Boolean) -> Unit = {}) {
+        val clean = where.trim()
+        if (clean.length < 3) return
+        viewModelScope.launch {
+            val name = com.keepsakeai.app.places.BucketList.name(m)
+            val at = com.keepsakeai.app.intents.IntentActions.findSpot(app, if (clean.contains(name, true)) clean else "$name, $clean", null)
+                ?: DeviceContext.coordsFor(app, clean)
+            if (at == null) { statusMessage.value = "Couldn't find that. Try the street and area."; onDone(false); return@launch }
+            dao.updateMemory(m.copy(rawContent = com.keepsakeai.app.places.BucketList.withSpot(m.rawContent, at.first, at.second, clean)))
+            com.keepsakeai.app.intents.PlaceAlerts.sync(app, afterMs = 1500)
+            statusMessage.value = "Nearby reminder set for $name"
+            onDone(true)
+        }
+    }
+
     fun setPlace(m: MemoryEntity, name: String) {
         val clean = name.trim()
         if (clean.length < 2) return
