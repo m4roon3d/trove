@@ -107,10 +107,33 @@ internal fun echoes(memories: List<MemoryEntity>, expenses: List<ExpenseEntity>,
         "a month ago today" to dayBack(Calendar.MONTH, 1),
         "a year ago today" to dayBack(Calendar.YEAR, 1),
     ).mapNotNull { (label, start) ->
-        val m = memories.filter { it.createdAt in start until start + DAY }
-        val s = expenses.filter { it.timestamp in start until start + DAY }.sumOf { it.amount }
+        val dayExpenses = expenses.filter { it.timestamp in start until start + DAY }
+        val m = memories.filter { it.createdAt in start until start + DAY && worthAnEcho(it, dayExpenses) }
+        val s = dayExpenses.filter { it.type == com.keepsakeai.app.data.local.TxnType.EXPENSE }.sumOf { it.amount }
         if (m.isEmpty()) null else Echo(label, m, s)
     }
+}
+
+/** A payment is only worth looking back on when it was a big one: a phone, a laptop, a trip. */
+internal const val SIGNIFICANT_SPEND = 10_000.0
+
+private val amountInTitle = Regex("""(?:INR|₹|Rs\.?)\s?([\d,]+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+
+/**
+ * Payment receipts (UPI and email imports, anything in Receipts) show up in "on this day" only when they were
+ * [SIGNIFICANT_SPEND] or more. Notes, photos, trips and tickets always do.
+ */
+internal fun worthAnEcho(m: MemoryEntity, dayExpenses: List<ExpenseEntity>): Boolean {
+    val imported = m.source == com.keepsakeai.app.data.local.CaptureSource.UPI_MESSAGE || m.source == com.keepsakeai.app.data.local.CaptureSource.EMAIL
+    val keepsake = m.collectionName == "Travel" || m.collectionName == "Events"
+    val payment = m.collectionName == "Receipts" || (imported && !keepsake)
+    if (!payment) return true
+    // The payment saved with this card: same moment (UPI) or within a few minutes (email, screenshots).
+    // Transfers and income linked to the card don't count as a purchase.
+    val linked = dayExpenses.filter { kotlin.math.abs(it.timestamp - m.createdAt) <= 5 * 60_000L }
+    if (linked.isNotEmpty()) return linked.any { it.type == com.keepsakeai.app.data.local.TxnType.EXPENSE && it.amount >= SIGNIFICANT_SPEND }
+    val amount = amountInTitle.find(m.title)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull()
+    return amount != null && amount >= SIGNIFICANT_SPEND
 }
 
 @Composable
