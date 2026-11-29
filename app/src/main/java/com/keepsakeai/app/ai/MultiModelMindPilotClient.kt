@@ -22,6 +22,9 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
+    /** Web-searched answers take longer: search, then write. */
+    private val groundedClient = client.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**
@@ -139,6 +142,11 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 **Rough budget**: per person per day in INR (budget / mid-range). **Don't miss**: 3-5 places or things, each with a
                 [Google Maps](https://www.google.com/maps/search/?api=1&query=URL-encoded name and $subject) link.
                 **Checklist**: 4-6 short items to book or pack.
+            """
+            // Asked separately so neither answer is long enough to time out.
+            "trip_travel" -> """
+                I'm planning a trip to $subject${`when`?.let { " in $it" } ?: ""}, from ${near ?: "India"}. Use Google Search.
+                Reply in short markdown with only these two sections.
             """.trimIndent() + "\n" + com.keepsakeai.app.travel.TravelLinks.promptRule(java.time.LocalDate.now()) + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())
             "cancel" -> """
                 How do I cancel my "$subject" subscription in India? Use Google Search. Reply in short markdown:
@@ -384,7 +392,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                     .url(url)
                     .post(bodyJson.toRequestBody(jsonMediaType))
                     .build()
-                client.newCall(req).execute().use { resp ->
+                (if (grounded) groundedClient else client).newCall(req).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     if (resp.code == 404 || (resp.code == 400 && raw.contains("model", ignoreCase = true) && raw.contains("not", ignoreCase = true))) {
                         Regex("""use models/([A-Za-z0-9.\-]+)""").find(raw)?.groupValues?.get(1)?.let { suggested ->
@@ -413,6 +421,10 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                     MindPilotResponse(AiProvider.GEMINI, text.trim())
                 }
             }.getOrElse {
+                // A web search that ran out of time: answer once more without it, which is much quicker.
+                if (grounded && it is java.io.InterruptedIOException) {
+                    return callGemini(apiKey, prompt, grounded = false, feature = feature, imageJpeg = imageJpeg, audio = audio)
+                }
                 return MindPilotResponse(AiProvider.GEMINI, "Network error: ${it.localizedMessage}", isError = true)
             }
             if (outcome != null) return outcome

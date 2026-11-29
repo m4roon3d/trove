@@ -1,5 +1,7 @@
 package com.keepsakeai.app.intents
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import com.keepsakeai.app.MindSpaceApp
 import com.keepsakeai.app.ai.CaptureIntent
 import com.keepsakeai.app.context.DeviceContext
@@ -63,7 +65,13 @@ object IntentActions {
                     }
                     "trip" -> {
                         addTags(app, memoryId, "trip")
-                        app.mindPilotClient.intentLookup("trip", i.subject, near, i.place)?.let { saveLookup(app, memoryId, TRIP_PLAN, i.subject, it) }
+                        // The plan and the travel/stays are asked for at the same time; whichever parts come back are saved.
+                        val parts = kotlinx.coroutines.coroutineScope {
+                            listOf("trip", "trip_travel").map { t ->
+                                async { app.mindPilotClient.intentLookup(t, i.subject, near, i.place) }
+                            }.awaitAll()
+                        }.filterNotNull()
+                        if (parts.isNotEmpty()) saveLookup(app, memoryId, TRIP_PLAN, i.subject, parts.joinToString("\n\n"))
                     }
                     "cancel" -> {
                         TodoStore(app).add("Cancel ${i.subject}", null, memoryId)
