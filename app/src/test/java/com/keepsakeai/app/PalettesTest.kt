@@ -19,13 +19,12 @@ class PalettesTest {
     }
 
     @Test fun eachPlayfulThemeHasItsTouch() {
-        val b = com.keepsakeai.app.ui.theme.Backdrop
-        assertTrue(Palettes.Scrapbook.scrapbook && Palettes.Scrapbook.backdrop == b.PAPER && Palettes.Scrapbook.headingFont != null)
+        assertTrue(Palettes.Scrapbook.scrapbook && Palettes.Scrapbook.backdrop == com.keepsakeai.app.ui.theme.Backdrop.PAPER && Palettes.Scrapbook.headingFont != null)
         assertTrue(Palettes.Arcade.arcade)
-        assertEquals(b.RAIN, Palettes.Monsoon.backdrop)
-        assertEquals(b.STARS, Palettes.Stargazer.backdrop)
-        assertEquals(b.BUNTING, Palettes.Bazaar.backdrop)
-        assertEquals(b.NONE, Palettes.Lagoon.backdrop)
+        assertEquals(com.keepsakeai.app.ui.theme.Backdrop.RAIN, Palettes.Monsoon.backdrop)
+        assertEquals(com.keepsakeai.app.ui.theme.Backdrop.STARS, Palettes.Stargazer.backdrop)
+        assertEquals(com.keepsakeai.app.ui.theme.Backdrop.BUNTING, Palettes.Bazaar.backdrop)
+        assertEquals(com.keepsakeai.app.ui.theme.Backdrop.NONE, Palettes.Lagoon.backdrop)
         assertEquals(Palettes.all.size, Palettes.all.map { it.id }.toSet().size)
     }
 
