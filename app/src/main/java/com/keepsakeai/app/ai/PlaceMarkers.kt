@@ -19,7 +19,7 @@ object PlaceMarkers {
     fun parse(content: String): Parsed {
         val seen = LinkedHashMap<String, Place>()
         // Stays first: they become names with booking links, and also get a Google Maps chip.
-        val stays = com.keepsakeai.app.travel.StayLinks.expand(content)
+        val stays = com.keepsakeai.app.travel.StayLinks.expand(com.keepsakeai.app.travel.TravelLinks.expand(content))
         stays.stays.forEach { seen.getOrPut(it.query.lowercase()) { Place(it.name, it.query) } }
         val text = marker.replace(stays.text) { m ->
             val full = m.groupValues[1].trim()

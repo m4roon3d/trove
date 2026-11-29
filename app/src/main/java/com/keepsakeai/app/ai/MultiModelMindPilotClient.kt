@@ -135,11 +135,11 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
             """
             "trip" -> """
                 I'm planning a trip to $subject${`when`?.let { " in $it" } ?: ""}, from ${near ?: "India"}. Use Google Search. Reply in short markdown:
-                **Best time**: one line, and how ${`when` ?: "the season"} fits. **Getting there**: options and rough time.
+                **Best time**: one line, and how ${`when` ?: "the season"} fits.
                 **Rough budget**: per person per day in INR (budget / mid-range). **Don't miss**: 3-5 places or things, each with a
                 [Google Maps](https://www.google.com/maps/search/?api=1&query=URL-encoded name and $subject) link.
                 **Checklist**: 4-6 short items to book or pack.
-            """.trimIndent() + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())
+            """.trimIndent() + "\n" + com.keepsakeai.app.travel.TravelLinks.promptRule(java.time.LocalDate.now()) + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())
             "cancel" -> """
                 How do I cancel my "$subject" subscription in India? Use Google Search. Reply in short markdown:
                 **Steps**: 2-5 short numbered steps (app or website), with a direct link [Cancel page](url) to the account or
@@ -265,7 +265,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
             {{PLACERULE}}
 
             Goal: {{QUERY}}
-            """.trimIndent().replace("{{DEVICE}}", deviceContext).replace("{{CONTEXT}}", contextBlock).replace("{{PLACERULE}}", PlaceMarkers.PROMPT_RULE + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())).replace("{{QUERY}}", query).replace("{{MONEY}}", moneyContext.ifBlank { "No payments recorded." }).replace("{{FACTS}}", factsContext.ifBlank { "None yet." }).replace("{{TODOS}}", todosContext.ifBlank { "None." })
+            """.trimIndent().replace("{{DEVICE}}", deviceContext).replace("{{CONTEXT}}", contextBlock).replace("{{PLACERULE}}", PlaceMarkers.PROMPT_RULE + "\n" + com.keepsakeai.app.travel.TravelLinks.promptRule(java.time.LocalDate.now()) + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())).replace("{{QUERY}}", query).replace("{{MONEY}}", moneyContext.ifBlank { "No payments recorded." }).replace("{{FACTS}}", factsContext.ifBlank { "None yet." }).replace("{{TODOS}}", todosContext.ifBlank { "None." })
         } else {
             """
             You are trove Pilot, the user's personal assistant. Answer concisely.
@@ -294,7 +294,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
             {{PLACERULE}}
 
             Question: {{QUERY}}
-            """.trimIndent().replace("{{DEVICE}}", deviceContext).replace("{{CONTEXT}}", contextBlock).replace("{{PLACERULE}}", PlaceMarkers.PROMPT_RULE + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())).replace("{{QUERY}}", query).replace("{{MONEY}}", moneyContext.ifBlank { "No payments recorded." }).replace("{{FACTS}}", factsContext.ifBlank { "None yet." }).replace("{{TODOS}}", todosContext.ifBlank { "None." })
+            """.trimIndent().replace("{{DEVICE}}", deviceContext).replace("{{CONTEXT}}", contextBlock).replace("{{PLACERULE}}", PlaceMarkers.PROMPT_RULE + "\n" + com.keepsakeai.app.travel.TravelLinks.promptRule(java.time.LocalDate.now()) + "\n" + com.keepsakeai.app.travel.StayLinks.promptRule(java.time.LocalDate.now())).replace("{{QUERY}}", query).replace("{{MONEY}}", moneyContext.ifBlank { "No payments recorded." }).replace("{{FACTS}}", factsContext.ifBlank { "None yet." }).replace("{{TODOS}}", todosContext.ifBlank { "None." })
         }
 
         providers.map { provider ->
