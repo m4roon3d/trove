@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -137,7 +138,9 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
 
     val (a1, a2) = collectionAccent(m.collectionName)
 
-    LazyColumn(modifier, contentPadding = PaddingValues(Gap.l), verticalArrangement = Arrangement.spacedBy(Gap.m)) {
+    var confettiKey by remember(id) { mutableStateOf(0) }
+    Box(modifier) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Gap.l), verticalArrangement = Arrangement.spacedBy(Gap.m)) {
         // Top bar
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,6 +352,10 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                 GlassButton(
                     when { done -> "ticked off ✓ · undo"; isPlace -> "been there · tick it off"; else -> "seen it · tick it off" },
                     onClick = {
+                        if (!done) {
+                            confettiKey++
+                            if (com.keepsakeai.app.ui.theme.ThemeStore.palette.arcade) com.keepsakeai.app.ui.components.playCoin()
+                        }
                         viewModel.updateMemory(com.keepsakeai.app.places.BucketList.withDone(m, !done))
                         com.keepsakeai.app.intents.PlaceAlerts.sync(context, afterMs = 3000)
                     },
@@ -392,6 +399,8 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                 }
             }
         }
+    }
+    com.keepsakeai.app.ui.components.ConfettiBurst(confettiKey)
     }
 }
 

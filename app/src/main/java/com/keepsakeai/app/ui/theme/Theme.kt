@@ -52,7 +52,17 @@ data class Palette(
     val glassDark: Color = Color(0xA8171F34),
     /** Little steam wisps rise off the pilot button. */
     val steam: Boolean = false,
+    /** Heading face; null keeps Plus Jakarta Sans. */
+    val headingFont: androidx.compose.ui.text.font.FontFamily? = null,
+    /** Something alive behind the feed. */
+    val backdrop: Backdrop = Backdrop.NONE,
+    /** Cards sit a little crooked with a strip of tape on top. */
+    val scrapbook: Boolean = false,
+    /** XP and levels for ticking things off, with a coin sound. */
+    val arcade: Boolean = false,
 )
+
+enum class Backdrop { NONE, RAIN, STARS, BUNTING, PAPER }
 
 object Palettes {
     val Lagoon = Palette(
@@ -91,7 +101,81 @@ object Palettes {
         glassDark = Color(0xA82A1C14),
         steam = true,
     )
-    val all = listOf(Lagoon, Harbour, Chai)
+    /** Paper, tape and handwriting: memories as a keepsake album. */
+    val Scrapbook = Palette(
+        "scrapbook", "Scrapbook", "Paper, tape & ink",
+        primary = Color(0xFF2F6FA3), primaryDeep = Color(0xFF1F4E79),
+        secondary = Color(0xFFE0A526), secondaryBright = Color(0xFFF2C94C),
+        tertiary = Color(0xFFC0573E), tertiaryLight = Color(0xFFE8A08F),
+        accent = Color(0xFFD9534F), titleEnd = Color(0xFF2F6FA3),
+        lightBase = Color(0xFFFBF7EE), lightBaseBottom = Color(0xFFF3ECDD),
+        darkBase = Color(0xFF1E1B16), darkBaseBottom = Color(0xFF16130F),
+        glows = listOf(Color(0xFFF2C94C), Color(0xFFE8A08F), Color(0xFF9CC3E0)),
+        inkLight = Color(0xFF3B3A36), softLight = Color(0xFF55524B), mutedLight = Color(0xFF7A756B),
+        inkDark = Color(0xFFF5EFE3), softDark = Color(0xFFD9D0BF), mutedDark = Color(0xFFA69E8E),
+        glassDark = Color(0xA82A251E),
+        headingFont = androidx.compose.ui.text.font.FontFamily.Cursive, backdrop = Backdrop.PAPER, scrapbook = true,
+    )
+    /** Neon on midnight: XP for every bucket-list tick. */
+    val Arcade = Palette(
+        "arcade", "Arcade", "Neon pink, cyan & XP",
+        primary = Color(0xFFFF5FA2), primaryDeep = Color(0xFFD63C83),
+        secondary = Color(0xFF5FE3D0), secondaryBright = Color(0xFFA7F3EA),
+        tertiary = Color(0xFF8B7CFF), tertiaryLight = Color(0xFFC4BCFF),
+        accent = Color(0xFFFFD84D), titleEnd = Color(0xFF5FE3D0),
+        lightBase = Color(0xFFF3F0FF), lightBaseBottom = Color(0xFFE8E3FF),
+        darkBase = Color(0xFF14122B), darkBaseBottom = Color(0xFF0C0A1E),
+        glows = listOf(Color(0xFFFF5FA2), Color(0xFF5FE3D0), Color(0xFF8B7CFF)),
+        inkLight = Color(0xFF1E1A3D), softLight = Color(0xFF3A3466), mutedLight = Color(0xFF6B6699),
+        inkDark = Color(0xFFF5F3FF), softDark = Color(0xFFD4D0F5), mutedDark = Color(0xFF9A94C8),
+        glassDark = Color(0xA8221E45),
+        headingFont = androidx.compose.ui.text.font.FontFamily.Monospace, arcade = true,
+    )
+    /** Slate skies and wet green, with soft rain behind the feed. */
+    val Monsoon = Palette(
+        "monsoon", "Monsoon", "Slate, rain & wet green",
+        primary = Color(0xFF2E6E80), primaryDeep = Color(0xFF1F4F5C),
+        secondary = Color(0xFF5C8A9A), secondaryBright = Color(0xFFA9CBD6),
+        tertiary = Color(0xFF3F7D5A), tertiaryLight = Color(0xFF9CC7A8),
+        accent = Color(0xFF6E8FB5), titleEnd = Color(0xFF7FB3C2),
+        lightBase = Color(0xFFEEF3F3), lightBaseBottom = Color(0xFFE1EAEA),
+        darkBase = Color(0xFF0C1416), darkBaseBottom = Color(0xFF080E10),
+        glows = listOf(Color(0xFF5C8A9A), Color(0xFF3F7D5A), Color(0xFF6E8FB5)),
+        inkLight = Color(0xFF1F3B45), softLight = Color(0xFF37525B), mutedLight = Color(0xFF5E7880),
+        glassDark = Color(0xA8142226),
+        backdrop = Backdrop.RAIN,
+    )
+    /** Indigo night with a slow-twinkling sky. */
+    val Stargazer = Palette(
+        "stargazer", "Stargazer", "Indigo night & gold stars",
+        primary = Color(0xFF5B6CF0), primaryDeep = Color(0xFF3F4FCB),
+        secondary = Color(0xFF8FA2FF), secondaryBright = Color(0xFFC7D2FE),
+        tertiary = Color(0xFF9B7BE0), tertiaryLight = Color(0xFFCDBDF5),
+        accent = Color(0xFFF4D58D), titleEnd = Color(0xFFF4D58D),
+        lightBase = Color(0xFFEEF0FB), lightBaseBottom = Color(0xFFE2E6F7),
+        darkBase = Color(0xFF0B1030), darkBaseBottom = Color(0xFF070A20),
+        glows = listOf(Color(0xFF5B6CF0), Color(0xFF9B7BE0), Color(0xFFF4D58D)),
+        inkLight = Color(0xFF1A1F4A), softLight = Color(0xFF34396B), mutedLight = Color(0xFF646A99),
+        inkDark = Color(0xFFE8EAF6), softDark = Color(0xFFC5CAE6), mutedDark = Color(0xFFA5B0D6),
+        glassDark = Color(0xA8151B45),
+        backdrop = Backdrop.STARS,
+    )
+    /** Mango, chilli and peacock, with festive bunting across the top. */
+    val Bazaar = Palette(
+        "bazaar", "Bazaar", "Mango, chilli & peacock",
+        primary = Color(0xFFE2513B), primaryDeep = Color(0xFFB83A27),
+        secondary = Color(0xFFF2A516), secondaryBright = Color(0xFFFFD27A),
+        tertiary = Color(0xFF1A9E8F), tertiaryLight = Color(0xFF7FD3C8),
+        accent = Color(0xFFC0367A), titleEnd = Color(0xFFF2A516),
+        lightBase = Color(0xFFFFF4E0), lightBaseBottom = Color(0xFFFBE7C8),
+        darkBase = Color(0xFF1C0F0A), darkBaseBottom = Color(0xFF140A06),
+        glows = listOf(Color(0xFFF2A516), Color(0xFFE2513B), Color(0xFF1A9E8F)),
+        inkLight = Color(0xFF5B1F12), softLight = Color(0xFF7A3420), mutedLight = Color(0xFF8C5A44),
+        inkDark = Color(0xFFFFF1E0), softDark = Color(0xFFEBD3BC), mutedDark = Color(0xFFBFA08A),
+        glassDark = Color(0xA82B1810),
+        backdrop = Backdrop.BUNTING,
+    )
+    val all = listOf(Lagoon, Harbour, Chai, Scrapbook, Arcade, Monsoon, Stargazer, Bazaar)
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: Lagoon
 }
 
@@ -237,7 +321,7 @@ fun MindSpaceTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalFlow provides flowColors(p, dark)) {
         MaterialTheme(
             colorScheme = scheme,
-            typography = TroveTypography,
+            typography = troveTypography(),
             shapes = LivingFlowShapes,
             content = content
         )
