@@ -78,8 +78,10 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
                 drawCircle(Brush.radialGradient(listOf(c.glow2, Color.Transparent), Offset(w * 0.9f, h * 0.14f), w * 0.8f), w * 0.8f, Offset(w * 0.9f, h * 0.14f))
                 drawCircle(Brush.radialGradient(listOf(c.glow3, Color.Transparent), Offset(w * 0.8f, h * 0.8f), w * 0.9f), w * 0.9f, Offset(w * 0.8f, h * 0.8f))
             },
-        content = content
-    )
+    ) {
+        BackdropFx(Modifier.matchParentSize())
+        content()
+    }
 }
 
 /** Springy press scale, like the prototype's `.spring-card:active`. */
@@ -107,6 +109,7 @@ fun GlassCard(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
+            .scrapbookCard()
             .then(if (onClick != null) Modifier.springPress(interaction) else Modifier)
             .shadow(if (c.dark) 14.dp else 10.dp, shape, ambientColor = Color(0x331E293B), spotColor = Color(0x261E293B))
             .clip(shape)

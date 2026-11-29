@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.sp
 import com.keepsakeai.app.R
 
 /** Plus Jakarta Sans for headings and big numbers: rounder and with more character than the body face. */
-val Display = FontFamily(
+val Jakarta = FontFamily(
     Font(R.font.jakarta_semibold, FontWeight.Normal),
     Font(R.font.jakarta_semibold, FontWeight.Medium),
     Font(R.font.jakarta_semibold, FontWeight.SemiBold),
@@ -19,6 +19,9 @@ val Display = FontFamily(
     Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
     Font(R.font.jakarta_extrabold, FontWeight.Black),
 )
+
+/** The heading face: Jakarta, unless the theme brings its own (handwriting for Scrapbook, pixel-ish mono for Arcade). */
+val Display: FontFamily get() = ThemeStore.palette.headingFont ?: Jakarta
 
 /** Inter for everything you read: clear at small sizes, with even-width digits for money. */
 val Body = FontFamily(
@@ -65,7 +68,7 @@ private val base = TextStyle(
 private fun display(size: androidx.compose.ui.unit.TextUnit, weight: FontWeight, tracking: Double) =
     base.copy(fontFamily = Display, fontSize = size, fontWeight = weight, letterSpacing = tracking.sp, lineHeight = 1.2.em)
 
-internal val TroveTypography = androidx.compose.material3.Typography(
+internal fun troveTypography() = androidx.compose.material3.Typography(
     displayLarge = display(Ts.hero, FontWeight.ExtraBold, -0.8),
     displayMedium = display(30.sp, FontWeight.ExtraBold, -0.7),
     displaySmall = display(28.sp, FontWeight.ExtraBold, -0.6),
