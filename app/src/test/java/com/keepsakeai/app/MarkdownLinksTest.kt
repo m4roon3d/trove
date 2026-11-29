@@ -17,7 +17,7 @@ class MarkdownLinksTest {
         assertEquals("See the course site", simpleMarkdown("See [the course site](https://example.com/course)").text)
 
     @Test fun namedMapsLinkKeepsItsName() =
-        assertEquals("  •  Croma Jayanagar", simpleMarkdown("* [Croma Jayanagar](https://www.google.com/maps/search/?api=1&query=Croma+Jayanagar)").text)
+        assertEquals("•  Croma Jayanagar", simpleMarkdown("* [Croma Jayanagar](https://www.google.com/maps/search/?api=1&query=Croma+Jayanagar)").text)
 
     @Test fun genericMapsTexts() {
         listOf("Google Maps", "View on Google Maps", "Open in Maps", "Directions", "Map link", "https://maps.google.com/x")
