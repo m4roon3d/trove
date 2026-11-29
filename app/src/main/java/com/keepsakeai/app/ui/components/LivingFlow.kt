@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -261,18 +262,49 @@ fun AuroraOrb(
     size: Dp = 58.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .springPress(interaction)
-            .size(size)
-            .shadow(16.dp, CircleShape, ambientColor = Flow.Indigo, spotColor = Flow.Sky)
-            .clip(CircleShape)
-            .background(Flow.auroraSweep)
-            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-            .clickable(interaction, null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+    Box(modifier = modifier.springPress(interaction), contentAlignment = Alignment.Center) {
+        if (com.keepsakeai.app.ui.theme.ThemeStore.palette.steam) {
+            ChaiSteam(Modifier.align(Alignment.TopCenter).offset(y = -(size * 0.55f)).size(size * 0.7f, size * 0.6f))
+        }
+        Box(
+            modifier = Modifier
+                .size(size)
+                .shadow(16.dp, CircleShape, ambientColor = Flow.Indigo, spotColor = Flow.Sky)
+                .clip(CircleShape)
+                .background(Flow.auroraSweep)
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .clickable(interaction, null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+        }
+    }
+}
+
+/** Three soft wisps of steam drifting up and fading, like a cup of chai. */
+@Composable
+private fun ChaiSteam(modifier: Modifier) {
+    val c = LocalFlow.current
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "steam")
+    val phase by t.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "phase"
+    )
+    val tint = if (c.dark) Color.White else c.muted
+    androidx.compose.foundation.Canvas(modifier) {
+        listOf(0.25f, 0.5f, 0.75f).forEachIndexed { i, x ->
+            val p = (phase + i / 3f) % 1f // each wisp is a third of a cycle apart
+            val alpha = (if (p < 0.3f) p / 0.3f else (1f - p) / 0.7f) * 0.55f
+            val baseY = size.height * (1f - p * 0.6f)
+            val cx = size.width * x
+            val sway = size.width * 0.08f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx, baseY)
+                cubicTo(cx - sway, baseY - size.height * 0.15f, cx + sway, baseY - size.height * 0.3f, cx, baseY - size.height * 0.42f)
+            }
+            drawPath(path, tint.copy(alpha = alpha.coerceIn(0f, 1f)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
     }
 }
 
