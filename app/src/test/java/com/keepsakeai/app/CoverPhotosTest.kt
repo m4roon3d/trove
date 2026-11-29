@@ -46,4 +46,26 @@ class CoverPhotosTest {
         assertNull(CoverPhotos.pick(json, "Meghana Biryani"))
         assertNull(CoverPhotos.pick("{}", "Yercaud"))
     }
+
+    @Test
+    fun tripSpotsComeFromTheMapsLinks() {
+        val plan = """
+            **Don't miss**:
+            - **Yercaud Lake**: boating [Google Maps](https://www.google.com/maps/search/?api=1&query=Yercaud+Lake%2C+Yercaud)
+            - **Lady's Seat**: views [Google Maps](https://www.google.com/maps/search/?api=1&query=Lady%27s+Seat+Yercaud)
+            - **Pagoda Point** [Google Maps](https://www.google.com/maps/search/?api=1&query=Pagoda+Point+and+Yercaud%2C+Tamil+Nadu)
+            - again [Google Maps](https://www.google.com/maps/search/?api=1&query=Yercaud)
+            **Getting there**: [Route](https://www.google.com/maps/dir/?api=1&origin=Bengaluru&destination=Yercaud)
+        """.trimIndent()
+        val raw = Explorations.setLookup("Plan Yercaud", "29 Nov 2026", IntentActions.TRIP_PLAN, "Yercaud", plan)
+        val spots = CoverPhotos.tripSpots(mem(raw))
+        assertEquals(listOf("Yercaud Lake", "Lady's Seat", "Pagoda Point"), spots.map { it.name })
+        assertTrue(spots[0].mapsUrl.startsWith("https://www.google.com/maps/search/"))
+    }
+
+    @Test
+    fun placePhotoMustMatchThePlaceNotTheTown() {
+        assertFalse(CoverPhotos.matches("Yercaud", "Lady's Seat Yercaud", ignore = "Yercaud"))
+        assertTrue(CoverPhotos.matches("Yercaud Lake", "Yercaud Lake", ignore = "Yercaud"))
+    }
 }

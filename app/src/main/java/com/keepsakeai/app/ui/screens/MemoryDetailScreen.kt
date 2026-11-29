@@ -163,6 +163,7 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
         item {
             com.keepsakeai.app.ui.components.MemoryCover(m, a1 to a2, photoHeight = 340.dp, drawnHeight = null, corner = 26.dp)
         }
+        item { com.keepsakeai.app.ui.components.TripPlacePhotos(m, c.text, c.muted) }
 
         // Title, collection, thread, date
         item {
