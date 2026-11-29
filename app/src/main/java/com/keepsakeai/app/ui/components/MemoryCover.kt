@@ -19,6 +19,17 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalBar
+import androidx.compose.material.icons.rounded.TheaterComedy
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Museum
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.TempleHindu
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
@@ -61,7 +72,20 @@ fun coverIcon(m: MemoryEntity): ImageVector {
     val tags = m.tagsCsv.lowercase()
     return when {
         "trip" in tags -> Icons.Rounded.Luggage
-        "to try" in tags -> Icons.Rounded.Place
+        "to try" in tags -> when (tags.split(",").map { it.trim() }.firstOrNull { it in com.keepsakeai.app.places.BucketList.KINDS }) {
+            "food" -> Icons.Rounded.Restaurant
+            "cafe" -> Icons.Rounded.LocalCafe
+            "bar" -> Icons.Rounded.LocalBar
+            "theatre", "comedy" -> Icons.Rounded.TheaterComedy
+            "music" -> Icons.Rounded.MusicNote
+            "museum" -> Icons.Rounded.Museum
+            "outdoors" -> Icons.Rounded.Park
+            "shopping" -> Icons.Rounded.ShoppingBag
+            "activity" -> Icons.Rounded.SportsEsports
+            "wellness" -> Icons.Rounded.Spa
+            "temple" -> Icons.Rounded.TempleHindu
+            else -> Icons.Rounded.Place
+        }
         else -> when (m.collectionName) {
             "Travel" -> Icons.Rounded.Flight
             "Study Notes" -> Icons.Rounded.School

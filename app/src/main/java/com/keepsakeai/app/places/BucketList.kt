@@ -17,6 +17,24 @@ object BucketList {
     const val DONE = "ticked off"
     const val FENCE_PREFIX = "try:"
 
+    /** Kinds of places to try; each becomes a tag on the card. */
+    val KINDS = setOf("food", "cafe", "bar", "theatre", "music", "comedy", "museum", "outdoors", "shopping", "activity", "wellness", "temple")
+
+    /** The nudge's second line, by what kind of place it is. */
+    fun nudgeLine(m: MemoryEntity): String = when (tags(m).firstOrNull { it in KINDS }) {
+        "food" -> "On your list to try. Hungry?"
+        "cafe" -> "On your list to try. Coffee break?"
+        "bar" -> "On your list to try. Fancy a drink?"
+        "theatre", "music", "comedy" -> "On your list. Worth checking what's on tonight?"
+        "museum" -> "On your list to visit. Got an hour?"
+        "outdoors" -> "On your list. Nice spot for a walk?"
+        "shopping" -> "On your list. Pop in while you're here?"
+        "activity" -> "On your list to try. Up for it today?"
+        "wellness" -> "On your list. Treat yourself?"
+        "temple" -> "On your list to visit. You're close by."
+        else -> "It's on your bucket list. Fancy ticking it off today?"
+    }
+
     /** Don't nag about the same place more than once every few days (it might be on your way home). */
     const val COOLDOWN_MS = 3L * 24 * 60 * 60 * 1000
 
@@ -63,7 +81,7 @@ object BucketList {
         markNudged(app, m.id, now)
         Notifier.show(
             app, Notifier.REMINDERS, ("bucket" + m.id).hashCode(),
-            "You're near ${name(m)}", "It's on your bucket list. Fancy ticking it off today?", openMemoryId = m.id
+            "You're near ${name(m)}", nudgeLine(m), openMemoryId = m.id
         )
     }
 

@@ -56,7 +56,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                   {"type": "owe", "subject": what for or "", "person": the other person, "amount": number or null, "direction": "owed_to_me" | "i_owe"} for money lent or borrowed ("lent Ravi 2000", "Arun owes me for dinner", "I owe Meera 500");
                   {"type": "watch", "subject": film or show title with season} or {"type": "read", "subject": book title and author} for things to watch or read later;
                   {"type": "place_task", "subject": short task like "buy batteries", "place": where, as said, e.g. "a mall", "a pharmacy", "Phoenix Marketcity"} for things to do when at or near a kind of place or a named place;
-                  {"type": "try_place", "subject": the restaurant, café, shop or place name, "place": area or city if said} for places to try or visit some day;
+                  {"type": "try_place", "subject": the place's name, "place": area or city if said, "kind": one of "food", "cafe", "bar", "theatre", "music", "comedy", "museum", "outdoors", "shopping", "activity", "wellness", "temple"} for a named place to try or visit some day: restaurants, cafés, bakeries, bars, pubs, breweries, theatres, cinemas, gig and comedy venues, museums, galleries, parks, lakes, viewpoints, temples, bookstores, markets, shops, bowling, go-karting, gaming cafés, escape rooms, pottery or art classes, spas, salons, gyms and studios;
                   {"type": "trip", "subject": destination, "place": when, e.g. "January", or null} for a trip being planned;
                   {"type": "cancel", "subject": the service or subscription} for something to cancel.
                   Empty array if none. Don't repeat a plain reminder or to-do here unless it is one of these types).
@@ -130,6 +130,9 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 Where can I watch "$subject" in India right now? Use Google Search. Reply in short markdown:
                 **Streaming**: the services it's on (Netflix, Prime Video, JioHotstar, SonyLIV, ZEE5 and so on) as links [Service](url),
                 saying if it's included or rent/buy. **What it is**: one line, with the year and a rating if you find one.
+                If it is in theatres in India now, add **In theatres**: [[showtimes: $subject]].
+                If it is NOT out in India yet, add the confirmed release date as [[release: YYYY-MM-DD | theatres or the streaming service]]
+                (today is ${java.time.LocalDate.now()}); leave it out if the date isn't confirmed or it's already out.
             """
             "read" -> """
                 I want to read "$subject". Use Google Search. Reply in short markdown:
@@ -552,7 +555,8 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                         else CaptureIntent(
                             type, subject.take(100), str("person")?.take(48), str("place")?.take(80),
                             o.optDouble("amount", Double.NaN).takeIf { !it.isNaN() && it > 0 },
-                            str("direction")
+                            str("direction"),
+                            str("kind")?.lowercase()?.takeIf { it in com.keepsakeai.app.places.BucketList.KINDS }
                         )
                     }.take(4)
                 } ?: emptyList(),
