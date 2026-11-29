@@ -42,6 +42,16 @@ data class Palette(
     val darkBase: Color,
     val darkBaseBottom: Color,
     val glows: List<Color>, // three glow hues for the backdrop
+    // Text and glass tones. Most palettes use cool slate; warm ones bring their own.
+    val inkLight: Color = Color(0xFF0F172A),
+    val softLight: Color = Color(0xFF334155),
+    val mutedLight: Color = Color(0xFF64748B),
+    val inkDark: Color = Color(0xFFF8FAFC),
+    val softDark: Color = Color(0xFFCBD5E1),
+    val mutedDark: Color = Color(0xFF94A3B8),
+    val glassDark: Color = Color(0xA8171F34),
+    /** Little steam wisps rise off the pilot button. */
+    val steam: Boolean = false,
 )
 
 object Palettes {
@@ -66,7 +76,22 @@ object Palettes {
         darkBase = Color(0xFF0A1315), darkBaseBottom = Color(0xFF070E10),
         glows = listOf(Color(0xFF3F7F83), Color(0xFF5F7A99), Color(0xFFB8A27A)),
     )
-    val all = listOf(Lagoon, Harbour)
+    /** Warm and cosy: cinnamon, saffron and cardamom on milky tea, with steam off the pilot button. */
+    val Chai = Palette(
+        "chai", "Masala Chai", "Cinnamon, saffron & cardamom",
+        primary = Color(0xFFB5651D), primaryDeep = Color(0xFF8C4A14),
+        secondary = Color(0xFFD9A441), secondaryBright = Color(0xFFF2D19B),
+        tertiary = Color(0xFF7A8B4E), tertiaryLight = Color(0xFFB9C48F),
+        accent = Color(0xFFC8553D), titleEnd = Color(0xFFD9A441),
+        lightBase = Color(0xFFF8EFE4), lightBaseBottom = Color(0xFFF1E3D3),
+        darkBase = Color(0xFF1A110B), darkBaseBottom = Color(0xFF120B07),
+        glows = listOf(Color(0xFFD9A441), Color(0xFFB5651D), Color(0xFF7A8B4E)),
+        inkLight = Color(0xFF3B2418), softLight = Color(0xFF5C3D2A), mutedLight = Color(0xFF8A6A55),
+        inkDark = Color(0xFFFFF6EC), softDark = Color(0xFFE6D5C3), mutedDark = Color(0xFFB39A86),
+        glassDark = Color(0xA82A1C14),
+        steam = true,
+    )
+    val all = listOf(Lagoon, Harbour, Chai)
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: Lagoon
 }
 
@@ -156,12 +181,12 @@ private fun flowColors(p: Palette, dark: Boolean) = if (dark) FlowColors(
     glow1 = p.glows[0].copy(alpha = 0.28f),
     glow2 = p.glows[1].copy(alpha = 0.18f),
     glow3 = p.glows[2].copy(alpha = 0.16f),
-    glass = Color(0xA8171F34),
+    glass = p.glassDark,
     glassBorder = Color(0x1AFFFFFF),
-    text = Color(0xFFF8FAFC),
-    muted = Color(0xFF94A3B8),
-    soft = Color(0xFFCBD5E1),
-    chipSelected = Color(0xFFF8FAFC),
+    text = p.inkDark,
+    muted = p.mutedDark,
+    soft = p.softDark,
+    chipSelected = p.inkDark,
     onChipSelected = Color(0xFF0F172A),
     divider = Color(0x1AFFFFFF),
 ) else FlowColors(
@@ -173,10 +198,10 @@ private fun flowColors(p: Palette, dark: Boolean) = if (dark) FlowColors(
     glow3 = p.glows[2].copy(alpha = 0.16f),
     glass = Color(0xB8FFFFFF),
     glassBorder = Color(0xD9FFFFFF),
-    text = Color(0xFF0F172A),
-    muted = Color(0xFF64748B),
-    soft = Color(0xFF334155),
-    chipSelected = Color(0xFF0F172A),
+    text = p.inkLight,
+    muted = p.mutedLight,
+    soft = p.softLight,
+    chipSelected = p.inkLight,
     onChipSelected = Color.White,
     divider = Color(0x33CBD5E1),
 )
