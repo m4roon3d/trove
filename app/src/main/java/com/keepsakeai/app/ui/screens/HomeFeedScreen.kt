@@ -486,23 +486,9 @@ private fun ComposerIcon(icon: ImageVector, label: String, tint: Color, onClick:
 private fun MemoryCard(mem: MemoryEntity, score: Float?, onDelete: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalFlow.current
     val (a1, a2) = collectionAccent(mem.collectionName)
-    val photo = mem.photoUrisCsv.split(",").firstOrNull { it.isNotBlank() }
     GlassCard(modifier, padding = PaddingValues(Gap.m), onClick = onOpen) {
-        if (photo != null) {
-            AsyncImage(
-                model = photo,
-                contentDescription = mem.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp))
-            )
-            Spacer(Modifier.height(Gap.m))
-        } else {
-            Box(
-                Modifier.width(40.dp).height(5.dp).clip(CircleShape)
-                    .background(Brush.horizontalGradient(listOf(a1, a2)))
-            )
-            Spacer(Modifier.height(Gap.m))
-        }
+        com.keepsakeai.app.ui.components.MemoryCover(mem, a1 to a2, photoHeight = 110.dp, drawnHeight = 56.dp, corner = 16.dp)
+        Spacer(Modifier.height(Gap.m))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 mem.collectionName.uppercase(),

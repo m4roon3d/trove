@@ -136,7 +136,6 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
     }
 
     val (a1, a2) = collectionAccent(m.collectionName)
-    val photo = m.photoUrisCsv.split(",").firstOrNull { it.isNotBlank() }
 
     LazyColumn(modifier, contentPadding = PaddingValues(Gap.l), verticalArrangement = Arrangement.spacedBy(Gap.m)) {
         // Top bar
@@ -161,13 +160,8 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
             }
         }
 
-        if (photo != null) {
-            item {
-                AsyncImage(
-                    model = photo, contentDescription = m.title, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).clip(RoundedCornerShape(26.dp))
-                )
-            }
+        item {
+            com.keepsakeai.app.ui.components.MemoryCover(m, a1 to a2, photoHeight = 340.dp, drawnHeight = null, corner = 26.dp)
         }
 
         // Title, collection, thread, date
