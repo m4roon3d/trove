@@ -343,6 +343,18 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            if (com.keepsakeai.app.places.BucketList.canTickOff(m)) item {
+                val done = com.keepsakeai.app.places.BucketList.isDone(m)
+                val isPlace = "to try" in m.tagsCsv.lowercase()
+                GlassButton(
+                    when { done -> "ticked off ✓ · undo"; isPlace -> "been there · tick it off"; else -> "seen it · tick it off" },
+                    onClick = {
+                        viewModel.updateMemory(com.keepsakeai.app.places.BucketList.withDone(m, !done))
+                        com.keepsakeai.app.intents.PlaceAlerts.sync(context, afterMs = 3000)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             val wantsToBuy = Regex("(?i)\\b(looking for|want to buy|wanna buy|planning to buy|thinking of (?:buying|getting)|shopping for|buy(?:ing)? an?|compare|vs\\.?)\\b")
                 .containsMatchIn("${m.title} ${m.aiSummary} ${m.rawContent.take(600)}")
             val isProduct = "product" in m.tagsCsv.split(",").map { it.trim() } ||

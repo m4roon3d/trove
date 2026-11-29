@@ -46,12 +46,14 @@ object Notifier {
         text: String,
         openTab: String = "home",
         openOverlay: String? = null,
+        openMemoryId: Long? = null,
     ) {
         if (!canNotify(context)) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_TAB, openTab)
             openOverlay?.let { putExtra(MainActivity.EXTRA_OPEN_OVERLAY, it) }
+            openMemoryId?.let { putExtra(MainActivity.EXTRA_OPEN_MEMORY, it) }
         }
         val pi = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, channel)
