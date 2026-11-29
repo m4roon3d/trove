@@ -312,6 +312,7 @@ class MainActivity : FragmentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         intent.getStringExtra(EXTRA_OPEN_OVERLAY)?.let { viewModel.overlay.value = it }
+        intent.getLongExtra(EXTRA_OPEN_MEMORY, 0L).takeIf { it > 0 }?.let { requestedTab.intValue = TAB_HOME; viewModel.openMemory(it) }
         when (intent.getStringExtra(EXTRA_OPEN_TAB)) {
             "home" -> requestedTab.intValue = TAB_HOME
             "note" -> { requestedTab.intValue = TAB_HOME; viewModel.hubRequest.value = "KEEPSAKES"; viewModel.focusNote.value = true }
@@ -370,6 +371,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_TRIGGER_SNAP = "extra_trigger_snap"
         const val EXTRA_OPEN_TAB = "open_tab"
         const val EXTRA_OPEN_OVERLAY = "open_overlay"
+        const val EXTRA_OPEN_MEMORY = "open_memory"
         const val OVERLAY_REVIEW = "review"
         const val OVERLAY_AI_LOG = "ai_log"
         const val OVERLAY_BRIEF = "brief"

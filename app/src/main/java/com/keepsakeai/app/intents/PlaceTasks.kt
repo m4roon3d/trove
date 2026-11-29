@@ -16,6 +16,7 @@ import com.google.android.gms.location.LocationServices
 import com.keepsakeai.app.MindSpaceApp
 import com.keepsakeai.app.data.preferences.TodoStore
 import com.keepsakeai.app.notify.Notifier
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -87,12 +88,24 @@ object PlaceAlerts {
         PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
     )
 
-    /** Replaces all of trove's geofences with the open errands' spots. Safe to call often. */
-    @SuppressLint("MissingPermission")
-    fun sync(context: Context) {
+    /** Bucket-list places get a wider circle: you'll want to hear about a café a short walk away. */
+    const val BUCKET_RADIUS_M = 400f
+
+    /** Replaces all of trove's geofences with the open errands' spots and the bucket-list places. Safe to call often. */
+    fun sync(context: Context, afterMs: Long = 0) {
         if (!canWatch(context)) return
+        val app = context.applicationContext as? MindSpaceApp ?: return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            if (afterMs > 0) kotlinx.coroutines.delay(afterMs) // let a just-made change land first
+            val places = runCatching { com.keepsakeai.app.places.BucketList.placesToWatch(app.database.dao().getRecentMemories(2000)) }.getOrDefault(emptyList())
+            register(app, places)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun register(context: Context, places: List<com.keepsakeai.app.data.local.MemoryEntity>) {
         val client = LocationServices.getGeofencingClient(context)
-        val fences = PlaceTaskStore(context).open(context).flatMap { t ->
+        val errands = PlaceTaskStore(context).open(context).flatMap { t ->
             t.spots.mapIndexed { i, s ->
                 Geofence.Builder()
                     .setRequestId("${t.id}:$i")
@@ -101,7 +114,17 @@ object PlaceAlerts {
                     .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
                     .build()
             }
-        }.take(90)
+        }.take(50)
+        // Android allows 100 geofences per app; newest bucket-list places first.
+        val bucket = places.sortedByDescending { it.createdAt }.take(95 - errands.size).map { m ->
+            Geofence.Builder()
+                .setRequestId("${com.keepsakeai.app.places.BucketList.FENCE_PREFIX}${m.id}")
+                .setCircularRegion(m.lat!!, m.lng!!, BUCKET_RADIUS_M)
+                .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
+                .build()
+        }
+        val fences = errands + bucket
         client.removeGeofences(pending(context)).addOnCompleteListener {
             if (fences.isNotEmpty()) runCatching {
                 client.addGeofences(
@@ -119,7 +142,17 @@ class PlaceAlertReceiver : BroadcastReceiver() {
         val app = context.applicationContext as? MindSpaceApp ?: return
         val store = PlaceTaskStore(app)
         val open = store.open(app).associateBy { it.id }
-        event.triggeringGeofences.orEmpty().forEach { g ->
+        val (bucket, errands) = event.triggeringGeofences.orEmpty().partition { it.requestId.startsWith(com.keepsakeai.app.places.BucketList.FENCE_PREFIX) }
+        if (bucket.isNotEmpty()) {
+            val done = goAsync()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                try {
+                    bucket.mapNotNull { it.requestId.removePrefix(com.keepsakeai.app.places.BucketList.FENCE_PREFIX).toLongOrNull() }
+                        .forEach { runCatching { com.keepsakeai.app.places.BucketList.nudgeNear(app, it) } }
+                } finally { done.finish() }
+            }
+        }
+        errands.forEach { g ->
             val (taskId, spotIdx) = g.requestId.split(":").let { it[0].toLongOrNull() to it.getOrNull(1)?.toIntOrNull() }
             val t = open[taskId] ?: return@forEach
             val spot = spotIdx?.let { t.spots.getOrNull(it) }?.name ?: t.placeAsSaid

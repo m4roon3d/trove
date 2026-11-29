@@ -86,6 +86,7 @@ object IntentActions {
                         }
                         EntityStore(app).addMention("place", i.subject, "want to try", memoryId, now)
                         addTags(app, memoryId, "to try")
+                        PlaceAlerts.sync(app)
                     }
                     "place_task" -> {
                         val where = i.place ?: return@runCatching
