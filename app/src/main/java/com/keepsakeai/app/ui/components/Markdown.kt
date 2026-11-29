@@ -38,8 +38,18 @@ private val bareUrl = Regex("""^https?://[^\s)\]]+""")
 private val mapsLabel = Regex("""(?i)\*{0,2}(?:google )?maps?(?: link)?:\*{0,2}\s*(?=\[[^\]]*]\(https?://(?:www\.)?(?:google\.[a-z.]+/maps|maps\.google|maps\.app\.goo\.gl|goo\.gl/maps))""")
 private val mapsUrl = Regex("""(?i)^https?://(?:www\.)?(?:google\.[a-z.]+/maps|maps\.google|maps\.app\.goo\.gl|goo\.gl/maps)""")
 
+private val genericWords = Regex("""(?i)\b(?:google|maps?|view|open|link|directions?|location|here|click|tap)\b""")
+
+/** True when a Maps link's text says nothing about the place: a URL, "View on Google Maps", "Directions". */
+internal fun genericMapsText(text: String): Boolean {
+    val t = text.trim()
+    if (t.isBlank() || t.startsWith("http", ignoreCase = true)) return true
+    return genericWords.replace(t, "").replace(Regex("""(?i)\b(?:on|in|the|a)\b|[^\p{L}\p{N}]"""), "").isBlank()
+}
+
 private fun AnnotatedString.Builder.link(text: String, url: String, color: Color) {
-    val label = if (mapsUrl.containsMatchIn(url)) "Google Maps" else text
+    // A Maps link keeps its name ("Croma Jayanagar"); only bare URLs and "view on maps"-style labels become "Google Maps".
+    val label = if (mapsUrl.containsMatchIn(url) && genericMapsText(text)) "Google Maps" else text
     val c = if (color == Color.Unspecified) Color(0xFF4F46E5) else color
     withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = c, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
         append(label)
