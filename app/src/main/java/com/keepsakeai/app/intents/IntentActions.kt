@@ -29,6 +29,18 @@ object IntentActions {
     fun isGenericPlace(p: String): Boolean =
         Regex("^(?:a|an|any|some|the nearest|nearest|the closest|closest)\\s", RegexOption.IGNORE_CASE).containsMatchIn(p.trim())
 
+    /**
+     * Where a named place is: the phone's geocoder first; if it doesn't know the name (common for smaller
+     * Indian venues), look up the street address with Gemini and geocode that.
+     */
+    suspend fun findSpot(app: MindSpaceApp, name: String, area: String?): Pair<Double, Double>? {
+        DeviceContext.coordsFor(app, listOfNotNull(name, area).joinToString(", "))?.let { return it }
+        val address = app.mindPilotClient.intentLookup("address", name, area)
+            ?.lines()?.firstOrNull { it.isNotBlank() }?.trim()?.removeSurrounding("**")
+            ?.takeIf { it.length > 8 && !it.contains("NONE", true) } ?: return null
+        return DeviceContext.coordsFor(app, address)
+    }
+
     /** Location line as saved in memory text, replacing an existing one. */
     fun withLocation(raw: String, lat: Double, lng: Double, name: String): String {
         val line = String.format(Locale.US, "Location: %.5f, %.5f (near %s)", lat, lng, name)
@@ -82,10 +94,11 @@ object IntentActions {
                     }
                     "try_place" -> {
                         val query = listOfNotNull(i.subject, i.place ?: near).joinToString(", ")
-                        val at = DeviceContext.coordsFor(app, query)
+                        // The place's own spot for nearby reminders. Never fall back to where the note was saved.
+                        val at = findSpot(app, i.subject, i.place ?: near)
                         updateMemory(app, memoryId) { m ->
-                            val raw = if (at != null) withLocation(m.rawContent, at.first, at.second, i.subject) else m.rawContent
-                            m.copy(rawContent = Explorations.setLookup(raw, today(), ON_MAPS, i.subject, mapsLink(query)), lat = at?.first ?: m.lat, lng = at?.second ?: m.lng)
+                            val raw = if (at != null) com.keepsakeai.app.places.BucketList.withSpot(m.rawContent, at.first, at.second, i.subject) else m.rawContent
+                            m.copy(rawContent = Explorations.setLookup(raw, today(), ON_MAPS, i.subject, mapsLink(query)))
                         }
                         EntityStore(app).addMention("place", i.subject, "want to try", memoryId, now)
                         addTags(app, memoryId, *listOfNotNull("to try", i.kind).toTypedArray())

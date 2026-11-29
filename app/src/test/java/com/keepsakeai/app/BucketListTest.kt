@@ -17,7 +17,8 @@ class BucketListTest {
 
     @Test
     fun onlyOpenPlacesWithCoordinatesAreWatched() {
-        val all = listOf(mem(1, "to try"), mem(2, "to try", lat = null), mem(3, "to try,ticked off"), mem(4, "to watch"), mem(5, "food"))
+        fun pinned(m: MemoryEntity) = m.copy(rawContent = BucketList.withSpot(m.rawContent, 12.9, 77.6, "spot"))
+        val all = listOf(pinned(mem(1, "to try")), mem(2, "to try"), pinned(mem(3, "to try,ticked off")), pinned(mem(4, "to watch")), mem(5, "food"))
         assertEquals(listOf(1L), BucketList.placesToWatch(all).map { it.id })
     }
 
