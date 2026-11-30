@@ -743,8 +743,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             scan.debits.forEach { sd ->
                 val item = sd.item
                 if (upiKey(item) in dismissed || guard.seenMessage(item.rawMessage, item.receivedAt, exactTime = true)) return@forEach
-                val verdict = guard.verdict(item.amount, item.utrRef, item.receivedAt, item.rawMessage)
-                if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) return@forEach
+                val verdict = guard.verdict(item.amount, item.utrRef, item.receivedAt, item.rawMessage, merchant = item.merchant, source = item.bankOrApp)
+                if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) { guard.nameGenericCopy(item); return@forEach }
                 val maybe = verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.MAYBE
                 val type = guard.classify(sd.parsed, item.receivedAt)
                 if (maybe) {

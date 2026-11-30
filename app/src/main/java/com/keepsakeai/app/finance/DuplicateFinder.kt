@@ -24,7 +24,7 @@ object DuplicateFinder {
         isMessage(e) -> 2
         e.sourceMethod == "Email" -> 1
         else -> 0
-    }
+    } * 2 + if (DupeCheck.isGenericName(e.merchant, e.sourceMethod)) 0 else 1 // a named copy beats "ICICI Bank payment"
 
     private fun sameEvent(a: ExpenseEntity, b: ExpenseEntity, messages: Map<Long, String>): Boolean {
         val ma = messages[a.timestamp]
@@ -32,6 +32,11 @@ object DuplicateFinder {
         val ua = utrOf(a) ?: ma?.let { DupeCheck.ref(it) }
         val ub = utrOf(b) ?: mb?.let { DupeCheck.ref(it) }
         if (ua != null && ub != null) return ua == ub
+        // A named card alert and a generic account alert from the same bank, same amount, within hours: one payment.
+        if (isMessage(a) && isMessage(b) && DupeCheck.isGenericName(a.merchant, a.sourceMethod) != DupeCheck.isGenericName(b.merchant, b.sourceMethod)) {
+            val bank = DupeCheck.bankOf(a.sourceMethod)
+            if (bank != null && bank.equals(DupeCheck.bankOf(b.sourceMethod), true) && abs(a.timestamp - b.timestamp) <= DupeCheck.PAIRED_ALERT_WINDOW) return true
+        }
         // A different balance after each one: two real payments of the same amount (two FDs, say).
         val ba = DupeCheck.balanceFromNotes(a.notes) ?: ma?.let { DupeCheck.balance(it) }
         val bb = DupeCheck.balanceFromNotes(b.notes) ?: mb?.let { DupeCheck.balance(it) }
