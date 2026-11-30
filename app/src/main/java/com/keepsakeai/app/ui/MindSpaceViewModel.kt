@@ -299,13 +299,19 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun saveCapture(
         text: String, source: CaptureSource, url: String? = null, photoUri: String? = null,
         geo: com.keepsakeai.app.capture.GeoTag? = null, quiet: Boolean = false,
-    ): Boolean {
+    ): Boolean = saveCaptureResult(text, source, url, photoUri, geo, quiet) != null
+
+    private suspend fun saveCaptureResult(
+        text: String, source: CaptureSource, url: String? = null, photoUri: String? = null,
+        geo: com.keepsakeai.app.capture.GeoTag? = null, quiet: Boolean = false,
+        hint: String? = null, extraPhotos: List<String> = emptyList(), aiImage: ByteArray? = null,
+    ): com.keepsakeai.app.capture.CapturePipeline.Saved? {
         isCapturing.value = true
-        val saved = runCatching { pipeline.save(text, source, url, photoUri, geo = geo) }.getOrNull()
+        val saved = runCatching { pipeline.save(text, source, url, photoUri, hint = hint, geo = geo, extraPhotos = extraPhotos, aiImage = aiImage) }.getOrNull()
         isCapturing.value = false
         if (saved == null) {
             statusMessage.value = "Couldn't save that. Try again."
-            return false
+            return null
         }
         val analyzed = saved.analyzed
         entities.value = entityStore.all()
@@ -539,16 +545,65 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun captureImageUri(uri: Uri, source: CaptureSource = CaptureSource.CAMERA_SCAN) = captureMediaUris(listOf(uri), source)
 
     /** Photos and videos from the gallery or share sheet, one after another (keeps Gemini under its rate limit). */
+    /** Several photos shared at once wait here while you choose: one card, or a card each. */
+    val albumChoice = MutableStateFlow<Pair<List<Uri>, CaptureSource>?>(null)
+
     fun captureMediaUris(uris: List<Uri>, source: CaptureSource = CaptureSource.CAMERA_SCAN) {
         if (uris.isEmpty()) return
+        if (uris.size > 1) { albumChoice.value = uris to source; return }
+        viewModelScope.launch { saveMedia(uris.first(), source, quiet = false) }
+    }
+
+    fun chooseAlbum(asOneCard: Boolean) {
+        val (uris, source) = albumChoice.value ?: return
+        albumChoice.value = null
         viewModelScope.launch {
-            var ok = 0
-            uris.forEachIndexed { i, uri ->
-                if (uris.size > 1) statusMessage.value = "Saving ${i + 1} of ${uris.size}…"
-                if (saveMedia(uri, source, quiet = uris.size > 1)) ok++
+            statusMessage.value = "Reading ${uris.size} items…"
+            val items = uris.mapNotNull { prepMedia(it) }
+            if (items.isEmpty()) { statusMessage.value = "Couldn't read those."; return@launch }
+            val group = com.keepsakeai.app.capture.MediaBatch.groupSpot(items.map { it.tag })
+                ?.let { g -> g.copy(place = g.place ?: withContext(Dispatchers.IO) { com.keepsakeai.app.capture.MediaMeta.address(app, g.lat!!, g.lng!!) }?.ifBlank { null }) }
+            if (asOneCard) {
+                val collage = withContext(Dispatchers.IO) { com.keepsakeai.app.capture.ImagePrep.collage(app, items.map { it.local }) }
+                val text = com.keepsakeai.app.capture.MediaBatch.albumText(items.map { it.text }, items.count { it.video })
+                val saved = saveCaptureResult(
+                    text, source, photoUri = items.first().local.toString(), geo = group ?: items.first().tag, quiet = true,
+                    hint = com.keepsakeai.app.capture.MediaBatch.ALBUM_HINT, extraPhotos = items.drop(1).map { it.local.toString() }, aiImage = collage
+                )
+                statusMessage.value = if (saved != null) "Saved ${items.size} as one card" else "Couldn't save that. Try again."
+            } else {
+                var ok = 0
+                var firstTitle: String? = null
+                items.forEachIndexed { i, item ->
+                    statusMessage.value = "Saving ${i + 1} of ${items.size}…"
+                    val geo = com.keepsakeai.app.capture.MediaBatch.placeFor(item.tag, group)
+                    val sameOuting = group != null && com.keepsakeai.app.capture.MediaBatch.sameOuting(item.tag, group)
+                    val saved = saveCaptureResult(
+                        item.text, source, photoUri = item.local.toString(), geo = geo, quiet = true,
+                        hint = firstTitle?.takeIf { sameOuting }?.let { com.keepsakeai.app.capture.MediaBatch.followHint(it) }
+                    )
+                    if (saved != null) { ok++; if (firstTitle == null && sameOuting) firstTitle = saved.analyzed.title }
+                }
+                statusMessage.value = "Saved $ok of ${items.size}"
             }
-            if (uris.size > 1) statusMessage.value = "Saved $ok of ${uris.size}"
         }
+    }
+
+    private data class Prepped(val local: Uri, val tag: com.keepsakeai.app.capture.GeoTag?, val text: String, val video: Boolean)
+
+    /** A shared photo or video, copied in, with its GPS/time and readable text. */
+    private suspend fun prepMedia(uri: Uri): Prepped? {
+        val type = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        if (type.startsWith("video/")) {
+            val (tag, durationMs) = withContext(Dispatchers.IO) { com.keepsakeai.app.capture.MediaMeta.readVideo(app, uri) }
+            val strip = withContext(Dispatchers.IO) { com.keepsakeai.app.capture.MediaMeta.videoStrip(app, uri) } ?: return null
+            val length = durationMs?.let { val sec = it / 1000; " · %d:%02d".format(sec / 60, sec % 60) }.orEmpty()
+            return Prepped(Uri.fromFile(strip), tag, "Video$length (three frames: start, middle and end)", video = true)
+        }
+        val local = withContext(Dispatchers.IO) { com.keepsakeai.app.capture.ImagePrep.importToSnaps(app, uri) } ?: return null
+        val tag = local.path?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { com.keepsakeai.app.capture.MediaMeta.readPhoto(it) }
+        val ocr = runCatching { app.ocrProcessor.extractTextFromUri(local) }.getOrDefault("")
+        return Prepped(local, tag, ocr.ifBlank { "Photo" }, video = false)
     }
 
     private suspend fun saveMedia(uri: Uri, source: CaptureSource, quiet: Boolean): Boolean {

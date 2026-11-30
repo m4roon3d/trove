@@ -117,6 +117,22 @@ class MainActivity : FragmentActivity() {
                     onDispose { }
                 }
                 var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
+                // Several photos shared at once: one card, or a card each?
+                val album by viewModel.albumChoice.collectAsState()
+                album?.let { (uris, _) ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { viewModel.albumChoice.value = null },
+                        title = { androidx.compose.material3.Text("Save ${uris.size} as one card?") },
+                        text = {
+                            androidx.compose.material3.Text(
+                                "One card keeps them together with one summary and one place, and you can swipe through them all. " +
+                                    "Separate cards give each its own, still sharing the place if they're from the same outing."
+                            )
+                        },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = { viewModel.chooseAlbum(true) }) { androidx.compose.material3.Text("One card") } },
+                        dismissButton = { androidx.compose.material3.TextButton(onClick = { viewModel.chooseAlbum(false) }) { androidx.compose.material3.Text("Separate cards") } }
+                    )
+                }
                 val draft by viewModel.pilotDraft.collectAsState()
                 LaunchedEffect(draft) { if (draft != null) selectedTab = TAB_PILOT }
                 val wanted = requestedTab.intValue

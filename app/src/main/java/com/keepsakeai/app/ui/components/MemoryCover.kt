@@ -106,17 +106,36 @@ fun coverIcon(m: MemoryEntity): ImageVector {
 @Composable
 fun MemoryCover(m: MemoryEntity, accent: Pair<Color, Color>, photoHeight: Dp, drawnHeight: Dp?, corner: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val own = remember(m.photoUrisCsv) { m.photoUrisCsv.split(",").firstOrNull { it.isNotBlank() } }
+    val photos = remember(m.photoUrisCsv) { m.photoUrisCsv.split(",").map { it.trim() }.filter { it.isNotBlank() } }
+    val own = photos.firstOrNull()
     val subject = remember(m.rawContent) { if (own == null) CoverPhotos.subject(m) else null }
     val web by produceState<String?>(null, subject) { value = subject?.let { CoverPhotos.photoFor(context, it) } }
     var webFailed by remember(web) { mutableStateOf(false) }
     val shape = RoundedCornerShape(corner)
     val webHeight = if (photoHeight > 200.dp) 200.dp else photoHeight
     when {
-        own != null -> AsyncImage(
-            model = own, contentDescription = m.title, contentScale = ContentScale.Crop,
-            modifier = modifier.fillMaxWidth().heightIn(max = photoHeight).clip(shape)
-        )
+        own != null && photos.size > 1 && drawnHeight == null -> LazyRow(
+            // The memory page: swipe through the whole album.
+            modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(photos) { p ->
+                AsyncImage(
+                    model = p, contentDescription = m.title, contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(280.dp).height(if (photoHeight > 300.dp) 300.dp else photoHeight).clip(shape)
+                )
+            }
+        }
+        own != null -> Box(modifier.fillMaxWidth()) {
+            AsyncImage(
+                model = own, contentDescription = m.title, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(max = photoHeight).clip(shape)
+            )
+            if (photos.size > 1) Text(
+                "+${photos.size - 1}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 7.dp, vertical = 2.dp)
+            )
+        }
         web != null && !webFailed -> Box(modifier.fillMaxWidth().height(webHeight).clip(shape).background(Brush.linearGradient(listOf(accent.first, accent.second)))) {
             AsyncImage(
                 model = wikiImage(context, web!!), contentDescription = subject, contentScale = ContentScale.Crop,
