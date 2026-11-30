@@ -324,7 +324,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             analyzed.facts.isNotEmpty() -> "Saved · learned ${analyzed.facts.size} new thing${if (analyzed.facts.size > 1) "s" else ""} about you"
             else -> "Saved to ${analyzed.collection}"
         }
-        return true
+        return saved
     }
 
     // ── Facts ────────────────────────────────────────────────────
