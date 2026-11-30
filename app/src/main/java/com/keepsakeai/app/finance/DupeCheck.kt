@@ -20,6 +20,8 @@ object DupeCheck {
     data class Msg(val amount: Double, val at: Long, val ref: String?, val balance: String?, val route: Route)
 
     const val SAME_ROUTE_WINDOW = 3 * 60_000L
+    /** One message read twice (a rescan, or notification and inbox) lands within a minute of itself. */
+    const val SAME_MOMENT = 60_000L
     const val CROSS_ROUTE_WINDOW = 24L * 60 * 60 * 1000
 
     fun judge(new: Msg, old: Msg): Verdict {
@@ -29,6 +31,7 @@ object DupeCheck {
         if (new.route != old.route) return if (gap <= CROSS_ROUTE_WINDOW) Verdict.SAME else Verdict.NEW
         if (gap > SAME_ROUTE_WINDOW) return Verdict.NEW
         if (new.balance != null && old.balance != null) return if (new.balance == old.balance) Verdict.SAME else Verdict.NEW
+        if (gap <= SAME_MOMENT) return Verdict.SAME
         return Verdict.MAYBE
     }
 
@@ -75,6 +78,14 @@ object DupeCheck {
         (ref?.let { "UTR: $it" } ?: fallback) + (balance?.let { " · Bal: $it" } ?: "")
 
     fun refFromNotes(notes: String): String? = noteRef.find(notes)?.groupValues?.get(1)
+
+    /** Adds a reference and balance to notes saved before they were kept (older payments). */
+    fun enrichNotes(notes: String, ref: String?, balance: String?): String {
+        var n = notes
+        if (ref != null && refFromNotes(n) == null) n = "UTR: $ref" + if (n.isBlank()) "" else " · $n"
+        if (balance != null && balanceFromNotes(n) == null) n = "$n · Bal: $balance"
+        return n
+    }
     fun balanceFromNotes(notes: String): String? = noteBal.find(notes)?.groupValues?.get(1)
 
     /** Marks a review item that might be a copy of something saved; you choose to keep both or drop it. */

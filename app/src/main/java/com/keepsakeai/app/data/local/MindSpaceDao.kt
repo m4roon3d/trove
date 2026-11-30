@@ -73,6 +73,9 @@ interface MindSpaceDao {
     @Query("UPDATE expenses SET type = :type WHERE id = :id")
     suspend fun setExpenseType(id: Long, type: String)
 
+    @Query("UPDATE expenses SET notes = :notes WHERE id = :id")
+    suspend fun setExpenseNotes(id: Long, notes: String)
+
     @Query("SELECT * FROM pending_upi_transactions WHERE type = 'TRANSFER'")
     suspend fun pendingTransfers(): List<PendingUpiTransactionEntity>
 
