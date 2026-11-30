@@ -84,6 +84,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Where you roughly are, for the Auto theme's sunset and sunrise. No fresh GPS fix, no prompt.
+        com.keepsakeai.app.context.DeviceContext.roughLatLng(this)?.let { (la, lo) -> com.keepsakeai.app.ui.theme.ThemeStore.noteLocation(this, la, lo) }
         if (SecurityPrefs(this).appLock && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > lockAfterMs) {
             locked.value = true
         }
