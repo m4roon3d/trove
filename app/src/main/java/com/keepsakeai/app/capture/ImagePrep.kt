@@ -27,6 +27,29 @@ object ImagePrep {
         Uri.fromFile(dest)
     }.getOrNull()
 
+    /** Up to six photos in a 2-column grid as one JPEG, so Gemini can see an album in one go. */
+    fun collage(context: Context, uris: List<Uri>, cell: Int = 640): ByteArray? = runCatching {
+        val tiles = uris.take(6).mapNotNull { u ->
+            jpegForAi(context, u, maxSide = cell, quality = 85)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        }
+        if (tiles.isEmpty()) return null
+        if (tiles.size == 1) return jpegForAi(context, uris.first())
+        val cols = 2
+        val rows = (tiles.size + 1) / cols
+        val out = Bitmap.createBitmap(cell * cols, cell * rows, Bitmap.Config.RGB_565)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        tiles.forEachIndexed { i, b ->
+            // Centre-crop each tile to a square.
+            val side = minOf(b.width, b.height)
+            val src = android.graphics.Rect((b.width - side) / 2, (b.height - side) / 2, (b.width + side) / 2, (b.height + side) / 2)
+            val x = (i % cols) * cell
+            val y = (i / cols) * cell
+            canvas.drawBitmap(b, src, android.graphics.Rect(x + 4, y + 4, x + cell - 4, y + cell - 4), null)
+        }
+        ByteArrayOutputStream().use { o -> out.compress(Bitmap.CompressFormat.JPEG, 82, o); o.toByteArray() }
+    }.getOrNull()
+
     /** Upright JPEG no larger than [maxSide] px, small enough to send to Gemini quickly. */
     fun jpegForAi(context: Context, uri: Uri, maxSide: Int = 1280, quality: Int = 82): ByteArray? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

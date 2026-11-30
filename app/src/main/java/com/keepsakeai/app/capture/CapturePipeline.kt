@@ -42,6 +42,10 @@ class CapturePipeline(private val app: MindSpaceApp) {
         hint: String? = null,
         skipIfNotWorthKeeping: Boolean = false,
         geo: GeoTag? = null,
+        /** More photos on the same card (an album); [photoUri] is the cover. */
+        extraPhotos: List<String> = emptyList(),
+        /** What Gemini should look at instead of [photoUri] (an album's collage). */
+        aiImage: ByteArray? = null,
     ): Saved {
         // Shared links: pull the article / video title and text so the memory is useful later.
         val link = url ?: if (source == CaptureSource.EMAIL) null else LinkContentExtractor.extractFirstUrl(text)
@@ -57,7 +61,7 @@ class CapturePipeline(private val app: MindSpaceApp) {
         val fullHint = listOfNotNull(hint, placeHint).joinToString("\n").ifBlank { null }
 
         // Let Gemini see the photo too (Tamil text, handwriting, posters), not just on-device OCR.
-        val jpeg = photoUri?.let { p -> withContext(Dispatchers.IO) { ImagePrep.jpegForAi(app, Uri.parse(p)) } }
+        val jpeg = aiImage ?: photoUri?.let { p -> withContext(Dispatchers.IO) { ImagePrep.jpegForAi(app, Uri.parse(p)) } }
         val analyzed = app.mindPilotClient.analyzeCapture(withMeta, jpeg, fullHint, grounded = placeHint != null)
         if (skipIfNotWorthKeeping) {
             // Background sources need the AI's judgement: without it (no key, rate limit) try again later.
@@ -83,7 +87,7 @@ class CapturePipeline(private val app: MindSpaceApp) {
                 tagsCsv = analyzed.tags.joinToString(","),
                 embeddingCsv = app.vectorSearch.encodeVector(vector),
                 threadKey = analyzed.thread?.let { matchThread(it) } ?: analyzed.collection,
-                photoUrisCsv = photoUri.orEmpty(),
+                photoUrisCsv = (listOfNotNull(photoUri) + extraPhotos).joinToString(","),
                 createdAt = time,
                 lat = spot?.first,
                 lng = spot?.second
