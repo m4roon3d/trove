@@ -87,6 +87,10 @@ object DeviceContext {
         }
     }
 
+    /** The phone's last known position, without asking for a fresh fix. Null without permission. */
+    fun roughLatLng(context: Context): Pair<Double, Double>? =
+        if (!hasLocationPermission(context)) null else lastKnown(context)?.let { it.latitude to it.longitude }
+
     @SuppressLint("MissingPermission")
     private fun lastKnown(context: Context): Location? {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager

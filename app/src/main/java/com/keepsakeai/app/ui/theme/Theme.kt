@@ -179,20 +179,35 @@ object Palettes {
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: Lagoon
 }
 
-enum class ThemeMode(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark") }
+/** AUTO: dark from sunset to sunrise where you are. SYSTEM: whatever the phone's dark mode says. */
+enum class ThemeMode(val label: String) { AUTO("Auto"), SYSTEM("Phone"), LIGHT("Light"), DARK("Dark") }
 
 /** App-wide, persisted theme choice. Reading it inside composition recomposes on change. */
 object ThemeStore {
     private const val PREFS = "theme_prefs"
     var palette by mutableStateOf(Palettes.Lagoon)
         private set
-    var mode by mutableStateOf(ThemeMode.SYSTEM)
+    var mode by mutableStateOf(ThemeMode.AUTO)
+        private set
+    /** Roughly where you are, for sunset and sunrise. Kept between launches. */
+    var lat by mutableStateOf<Double?>(null)
+        private set
+    var lng by mutableStateOf<Double?>(null)
         private set
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         palette = Palettes.byId(p.getString("palette", null))
-        mode = runCatching { ThemeMode.valueOf(p.getString("mode", "SYSTEM")!!) }.getOrDefault(ThemeMode.SYSTEM)
+        // "Auto" used to mean "follow the phone" (stored as SYSTEM); it now means sunset to sunrise.
+        val stored = p.getString("mode2", null) ?: p.getString("mode", null)?.let { if (it == "SYSTEM") "AUTO" else it }
+        mode = runCatching { ThemeMode.valueOf(stored ?: "AUTO") }.getOrDefault(ThemeMode.AUTO)
+        if (p.contains("lat")) { lat = p.getFloat("lat", 0f).toDouble(); lng = p.getFloat("lng", 0f).toDouble() }
+    }
+
+    fun noteLocation(context: Context, latitude: Double, longitude: Double) {
+        lat = latitude
+        lng = longitude
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat("lat", latitude.toFloat()).putFloat("lng", longitude.toFloat()).apply()
     }
 
     fun setPalette(context: Context, value: Palette) {
@@ -202,7 +217,7 @@ object ThemeStore {
 
     fun setMode(context: Context, value: ThemeMode) {
         mode = value
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", value.name).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode2", value.name).apply()
     }
 }
 
@@ -302,6 +317,13 @@ private val LivingFlowShapes = Shapes(
 /** True when the active theme mode resolves to dark. */
 @Composable
 fun isFlowDark(): Boolean = when (ThemeStore.mode) {
+    ThemeMode.AUTO -> {
+        // Re-check every minute so the app turns dark at sunset while it's open.
+        val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+            while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() }
+        }
+        SunClock.isNight(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()), ThemeStore.lat, ThemeStore.lng)
+    }
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true

@@ -89,6 +89,7 @@ import com.keepsakeai.app.ui.components.GradientButton
 import com.keepsakeai.app.ui.components.LogoMark
 import com.keepsakeai.app.ui.components.MarkGlyph
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.DarkMode
 import com.keepsakeai.app.ui.components.Pill
@@ -166,7 +167,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: com.keepsakeai.app.
                 ThemeStore.mode.label.lowercase(),
                 onClick = { ThemeStore.setMode(context, next) },
                 icon = when (ThemeStore.mode) {
-                    ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                    ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                    ThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid
                     ThemeMode.LIGHT -> Icons.Rounded.LightMode
                     ThemeMode.DARK -> Icons.Rounded.DarkMode
                 }
@@ -214,6 +216,17 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: com.keepsakeai.app.
                 ThemeMode.entries.forEach { m ->
                     Pill(m.label, ThemeStore.mode == m, { ThemeStore.setMode(context, m) }, Modifier.weight(1f))
                 }
+            }
+            if (ThemeStore.mode == ThemeMode.AUTO || ThemeStore.mode == ThemeMode.SYSTEM) {
+                val fmt = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
+                val (rise, set) = com.keepsakeai.app.ui.theme.SunClock.window(java.time.ZonedDateTime.now(), ThemeStore.lat, ThemeStore.lng)
+                Spacer(Modifier.height(Gap.s))
+                Text(
+                    if (ThemeStore.mode == ThemeMode.SYSTEM) "Follows your phone's dark mode setting."
+                    else "Dark from sunset (${set.format(fmt).lowercase()}) to sunrise (${rise.format(fmt).lowercase()})" +
+                        if (ThemeStore.lat == null) ", until trove knows where you are." else " where you are.",
+                    fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(start = Gap.xxs)
+                )
             }
         }
 
