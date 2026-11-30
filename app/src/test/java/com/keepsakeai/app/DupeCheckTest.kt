@@ -42,11 +42,11 @@ class DupeCheckTest {
         assertEquals(Verdict.NEW, DupeCheck.judge(msg(t + 2 * 60 * min, route = Route.EMAIL), msg(t, route = Route.EMAIL)))
 
     @Test fun nothingToTellApartIsAMaybe() =
-        assertEquals(Verdict.MAYBE, DupeCheck.judge(msg(t + min), msg(t)))
+        assertEquals(Verdict.MAYBE, DupeCheck.judge(msg(t + 2 * min), msg(t)))
 
     @Test fun overallPrefersSureAnswers() {
         assertEquals(Verdict.SAME, DupeCheck.overall(msg(t, ref = "A1"), listOf(msg(t), msg(t, ref = "A1"))))
-        assertEquals(Verdict.MAYBE, DupeCheck.overall(msg(t), listOf(msg(t + 10 * 60 * min), msg(t + min))))
+        assertEquals(Verdict.MAYBE, DupeCheck.overall(msg(t), listOf(msg(t + 10 * 60 * min), msg(t + 2 * min))))
         assertEquals(Verdict.NEW, DupeCheck.overall(msg(t), emptyList()))
     }
 
@@ -74,5 +74,29 @@ class DupeCheckTest {
         )
         assertTrue(DuplicateFinder.find(listOf(fd(1, t, "3245120.5"), fd(2, t + 2 * min, "2245120.5"))).isEmpty())
         assertEquals(1, DuplicateFinder.find(listOf(fd(1, t, "3245120.5"), fd(2, t + min, "3245120.5"))).size)
+    }
+
+    // What happened on 30 Nov: a rescan met spends saved before references and balances were kept.
+    @Test fun rescanningASpendSavedEarlierIsTheSamePayment() =
+        assertEquals(Verdict.SAME, DupeCheck.judge(msg(t, bal = "3245120.5", amount = 450.0), msg(t, amount = 450.0)))
+
+    @Test fun olderFdWithoutBalanceAndANewOneMinutesApartAskYou() =
+        assertEquals(Verdict.MAYBE, DupeCheck.judge(msg(t + 2 * min, bal = "2245120.5"), msg(t)))
+
+    @Test fun enrichingOlderNotes() {
+        assertEquals("NetBanking · ICICI Bank · Bal: 3245120.5", DupeCheck.enrichNotes("NetBanking · ICICI Bank", null, "3245120.5"))
+        assertEquals("UTR: FD12 · NetBanking · Bal: 1", DupeCheck.enrichNotes("NetBanking", "FD12", "1"))
+        assertEquals("UTR: 4123 · Bal: 9", DupeCheck.enrichNotes("UTR: 4123 · Bal: 9", "999", "5"))
+    }
+
+    @Test fun tidyUpKeepsAnOlderFdAndANewOneMinutesApart() {
+        fun fd(id: Long, at: Long, notes: String) = ExpenseEntity(
+            id = id, merchant = "Fixed deposit · ICICI Bank", amount = 1_000_000.0, category = "Investments",
+            notes = notes, sourceMethod = "NetBanking · ICICI Bank", timestamp = at, type = TxnType.INVESTMENT
+        )
+        // One saved before balances were kept, one with its balance: not enough to call them copies.
+        assertTrue(DuplicateFinder.find(listOf(fd(1, t, "NetBanking · ICICI Bank"), fd(2, t + 2 * min, "NetBanking · ICICI Bank · Bal: 2245120.5"))).isEmpty())
+        // The same spend kept twice at the same moment ("Keep both" on a rescan) is a copy.
+        assertEquals(1, DuplicateFinder.find(listOf(fd(1, t, "x"), fd(2, t, "x · Bal: 5"))).size)
     }
 }

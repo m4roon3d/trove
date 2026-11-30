@@ -35,7 +35,7 @@ object DuplicateFinder {
         // A different balance after each one: two real payments of the same amount (two FDs, say).
         val ba = DupeCheck.balanceFromNotes(a.notes) ?: ma?.let { DupeCheck.balance(it) }
         val bb = DupeCheck.balanceFromNotes(b.notes) ?: mb?.let { DupeCheck.balance(it) }
-        if (ba != null && bb != null && ba != bb) return false
+        if (ba != null && bb != null) return ba == bb
         // Two emails, or two messages, are only copies when they arrive minutes apart.
         if (a.sourceMethod == "Email" && b.sourceMethod == "Email") return abs(a.timestamp - b.timestamp) <= DupeCheck.SAME_ROUTE_WINDOW
         if (isMessage(a) && isMessage(b)) {
@@ -44,7 +44,9 @@ object DuplicateFinder {
             // The same SMS saved again when the notification was re-posted, hours apart.
             if (fa != null && fb != null) return fa == fb && abs(a.timestamp - b.timestamp) <= 3 * DAY
         }
-        val window = if (isMessage(a) && isMessage(b)) DupeCheck.SAME_ROUTE_WINDOW else DAY
+        // Two messages with nothing to tell them apart: only the same moment is a sure copy. Tidy up removes sure
+        // copies only; two real payments of one amount minutes apart (two FDs) are kept.
+        val window = if (isMessage(a) && isMessage(b)) DupeCheck.SAME_MOMENT else DAY
         return abs(a.timestamp - b.timestamp) <= window
     }
 

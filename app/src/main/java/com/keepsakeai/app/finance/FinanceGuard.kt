@@ -132,6 +132,23 @@ class FinanceGuard(private val dao: MindSpaceDao, private val prefs: MoneyPrefs)
         return DupeCheck.overall(msg, olds)
     }
 
+    /**
+     * Older saved payments don't carry their message's reference or balance, so a rescan can't tell them apart
+     * from a second payment of the same amount. Before judging, match each message to the payment saved at its exact
+     * time (within 2 s) and copy the reference and balance onto it.
+     */
+    suspend fun backfill(items: List<PendingUpiTransactionEntity>) {
+        items.forEach { item ->
+            val ref = refOf(item)
+            val bal = DupeCheck.balance(item.rawMessage)
+            if (ref == null && bal == null) return@forEach
+            val saved = dao.expensesByAmountWindow(item.amount, item.receivedAt - 2_000, item.receivedAt + 2_000)
+                .filter { DupeCheck.balanceFromNotes(it.notes) == null && DupeCheck.refFromNotes(it.notes) == null }
+                .minByOrNull { kotlin.math.abs(it.timestamp - item.receivedAt) } ?: return@forEach
+            dao.setExpenseNotes(saved.id, DupeCheck.enrichNotes(saved.notes, ref, bal))
+        }
+    }
+
     /** True if an expense for this payment is already saved. Transfers count too, so they don't come back as spending. */
     suspend fun expenseExists(amount: Double, utr: String?, at: Long, wide: Boolean = false, text: String = ""): Boolean =
         verdict(amount, utr, at, text, email = wide, includeWaiting = false) == DupeCheck.Verdict.SAME
