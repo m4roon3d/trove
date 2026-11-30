@@ -94,7 +94,8 @@ object UpiMessageParser {
         val bank = detectBank(sender, lower)
         val merchant = when {
             cardBill -> "Credit card bill" + (accountsInMsg.getOrNull(1)?.let { " XX$it" } ?: "")
-            else -> payee ?: fallbackMerchant(channel, bank)
+            // Some card alerts say "at Merchant YouTube": keep just the name.
+            else -> payee?.replace(Regex("""^(?i)merchant\s+"""), "")?.ifBlank { null } ?: fallbackMerchant(channel, bank)
         }
 
         return ParsedUpiTransaction(

@@ -111,22 +111,32 @@ class FinanceGuard(private val dao: MindSpaceDao, private val prefs: MoneyPrefs)
 
     private suspend fun savedNear(amount: Double, at: Long): List<DupeCheck.Msg> =
         dao.expensesByAmountWindow(amount, at - DupeCheck.CROSS_ROUTE_WINDOW, at + DupeCheck.CROSS_ROUTE_WINDOW).map {
-            DupeCheck.Msg(it.amount, it.timestamp, DupeCheck.refFromNotes(it.notes), DupeCheck.balanceFromNotes(it.notes), routeOf(it))
+            DupeCheck.Msg(
+                it.amount, it.timestamp, DupeCheck.refFromNotes(it.notes), DupeCheck.balanceFromNotes(it.notes), routeOf(it),
+                DupeCheck.bankOf(it.sourceMethod), DupeCheck.isGenericName(it.merchant, it.sourceMethod)
+            )
         }
 
     private suspend fun waitingNear(amount: Double, at: Long, except: Long? = null): List<DupeCheck.Msg> =
         dao.pendingByAmountWindow(amount, at - DupeCheck.CROSS_ROUTE_WINDOW, at + DupeCheck.CROSS_ROUTE_WINDOW).filter { it.id != except }.map {
-            DupeCheck.Msg(it.amount, it.receivedAt, refOf(it), DupeCheck.balance(it.rawMessage), DupeCheck.Route.MESSAGE)
+            DupeCheck.Msg(
+                it.amount, it.receivedAt, refOf(it), DupeCheck.balance(it.rawMessage), DupeCheck.Route.MESSAGE,
+                DupeCheck.bankOf(it.bankOrApp), DupeCheck.isGenericName(it.merchant, it.bankOrApp)
+            )
         }
 
     /**
      * Is this payment already saved or waiting for review? SAME: skip it. MAYBE: let the user decide.
      * [text]: the message itself, for its reference and balance. [email]: it came from a bank email.
      */
-    suspend fun verdict(amount: Double, ref: String?, at: Long, text: String = "", email: Boolean = false, includeWaiting: Boolean = true, exceptPending: Long? = null): DupeCheck.Verdict {
+    suspend fun verdict(
+        amount: Double, ref: String?, at: Long, text: String = "", email: Boolean = false, includeWaiting: Boolean = true,
+        exceptPending: Long? = null, merchant: String? = null, source: String? = null,
+    ): DupeCheck.Verdict {
         val msg = DupeCheck.Msg(
             amount, at, ref ?: DupeCheck.ref(text), DupeCheck.balance(text),
-            if (email) DupeCheck.Route.EMAIL else DupeCheck.Route.MESSAGE
+            if (email) DupeCheck.Route.EMAIL else DupeCheck.Route.MESSAGE,
+            source?.let { DupeCheck.bankOf(it) }, merchant?.let { DupeCheck.isGenericName(it, source) } ?: false
         )
         val olds = savedNear(amount, at) + if (includeWaiting) waitingNear(amount, at, exceptPending) else emptyList()
         return DupeCheck.overall(msg, olds)
@@ -147,6 +157,20 @@ class FinanceGuard(private val dao: MindSpaceDao, private val prefs: MoneyPrefs)
                 .minByOrNull { kotlin.math.abs(it.timestamp - item.receivedAt) } ?: return@forEach
             dao.setExpenseNotes(saved.id, DupeCheck.enrichNotes(saved.notes, ref, bal))
         }
+    }
+
+    /**
+     * A named alert for a payment saved earlier from a generic one ("ICICI Bank payment"): give the saved one the
+     * real name and category instead of adding a second.
+     */
+    suspend fun nameGenericCopy(item: PendingUpiTransactionEntity) {
+        if (DupeCheck.isGenericName(item.merchant, item.bankOrApp)) return
+        val bank = DupeCheck.bankOf(item.bankOrApp) ?: return
+        val w = DupeCheck.PAIRED_ALERT_WINDOW
+        val generic = dao.expensesByAmountWindow(item.amount, item.receivedAt - w, item.receivedAt + w)
+            .filter { DupeCheck.isGenericName(it.merchant, it.sourceMethod) && bank.equals(DupeCheck.bankOf(it.sourceMethod), true) }
+            .minByOrNull { kotlin.math.abs(it.timestamp - item.receivedAt) } ?: return
+        dao.setExpenseMerchant(generic.id, item.merchant, item.suggestedCategory)
     }
 
     /** True if an expense for this payment is already saved. Transfers count too, so they don't come back as spending. */

@@ -73,6 +73,9 @@ interface MindSpaceDao {
     @Query("UPDATE expenses SET type = :type WHERE id = :id")
     suspend fun setExpenseType(id: Long, type: String)
 
+    @Query("UPDATE expenses SET merchant = :merchant, category = :category WHERE id = :id")
+    suspend fun setExpenseMerchant(id: Long, merchant: String, category: String)
+
     @Query("UPDATE expenses SET notes = :notes WHERE id = :id")
     suspend fun setExpenseNotes(id: Long, notes: String)
 

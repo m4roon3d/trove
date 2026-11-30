@@ -17,7 +17,26 @@ object DupeCheck {
     enum class Verdict { NEW, SAME, MAYBE }
     enum class Route { MESSAGE, EMAIL, OTHER }
 
-    data class Msg(val amount: Double, val at: Long, val ref: String?, val balance: String?, val route: Route)
+    /**
+     * [bank]: the bank that sent it ("ICICI Bank"). [generic]: the alert names no merchant ("ICICI Bank payment",
+     * "Card payment"), as banks' account-debit alerts often don't.
+     */
+    data class Msg(
+        val amount: Double, val at: Long, val ref: String?, val balance: String?, val route: Route,
+        val bank: String? = null, val generic: Boolean = false,
+    )
+
+    /** A bank often sends a named card alert and a generic account alert for one payment, hours apart. */
+    const val PAIRED_ALERT_WINDOW = 12L * 60 * 60 * 1000
+
+    /** "ICICI Bank payment", "Card payment": the parser's name for a debit whose merchant the SMS didn't give. */
+    fun isGenericName(merchant: String, source: String? = null): Boolean =
+        merchant == "Card payment" ||
+            (source != null && bankOf(source)?.let { merchant.equals("$it payment", true) } == true) ||
+            (merchant.endsWith(" payment") && merchant.split(" ").size <= 4 && merchant.contains("Bank"))
+
+    /** "Card · ICICI Bank" -> "ICICI Bank". */
+    fun bankOf(source: String): String? = source.removeSuffix(MAYBE_MARK).substringAfterLast(" · ", "").trim().ifBlank { null }
 
     const val SAME_ROUTE_WINDOW = 3 * 60_000L
     /** One message read twice (a rescan, or notification and inbox) lands within a minute of itself. */
@@ -28,6 +47,11 @@ object DupeCheck {
         if (Math.round(new.amount * 100) != Math.round(old.amount * 100)) return Verdict.NEW
         if (new.ref != null && old.ref != null) return if (new.ref.equals(old.ref, true)) Verdict.SAME else Verdict.NEW
         val gap = abs(new.at - old.at)
+        // One named alert and one generic alert from the same bank for the same amount: one payment. (Their
+        // balances can't be compared: a card alert shows the card limit, an account alert the account balance.)
+        if (new.route == Route.MESSAGE && old.route == Route.MESSAGE && new.generic != old.generic &&
+            new.bank != null && new.bank.equals(old.bank, true) && gap <= PAIRED_ALERT_WINDOW
+        ) return Verdict.SAME
         if (new.route != old.route) return if (gap <= CROSS_ROUTE_WINDOW) Verdict.SAME else Verdict.NEW
         if (gap > SAME_ROUTE_WINDOW) return Verdict.NEW
         if (new.balance != null && old.balance != null) return if (new.balance == old.balance) Verdict.SAME else Verdict.NEW

@@ -99,4 +99,31 @@ class DupeCheckTest {
         // The same spend kept twice at the same moment ("Keep both" on a rescan) is a copy.
         assertEquals(1, DuplicateFinder.find(listOf(fd(1, t, "x"), fd(2, t, "x · Bal: 5"))).size)
     }
+
+    // 27 Nov: one ₹299 YouTube payment as a named card alert and a generic "ICICI Bank payment" account alert.
+    @Test fun namedCardAlertAndGenericBankAlertAreOnePayment() {
+        val card = DupeCheck.Msg(299.0, t, null, "152340", Route.MESSAGE, "ICICI Bank", generic = false)
+        val bank = DupeCheck.Msg(299.0, t + 3 * 60 * min, null, "88000", Route.MESSAGE, "ICICI Bank", generic = true)
+        assertEquals(Verdict.SAME, DupeCheck.judge(bank, card))
+        // Different banks, or two named ones, stay apart.
+        assertEquals(Verdict.NEW, DupeCheck.judge(bank.copy(bank = "HDFC Bank"), card))
+        assertEquals(Verdict.NEW, DupeCheck.judge(bank.copy(generic = false), card))
+    }
+
+    @Test fun genericNames() {
+        assertTrue(DupeCheck.isGenericName("ICICI Bank payment"))
+        assertTrue(DupeCheck.isGenericName("Card payment"))
+        assertTrue(DupeCheck.isGenericName("SBI payment", "Bank · SBI"))
+        assertTrue(!DupeCheck.isGenericName("YouTube"))
+        assertTrue(!DupeCheck.isGenericName("Fixed deposit · ICICI Bank"))
+        assertEquals("ICICI Bank", DupeCheck.bankOf("Card · ICICI Bank"))
+    }
+
+    @Test fun tidyUpMergesTheYoutubePairKeepingTheName() {
+        fun e(id: Long, merchant: String, src: String, at: Long) =
+            ExpenseEntity(id = id, merchant = merchant, amount = 299.0, category = "Entertainment", notes = src, sourceMethod = src, timestamp = at)
+        val d = DuplicateFinder.find(listOf(e(1, "ICICI Bank payment", "Bank · ICICI Bank", t), e(2, "YouTube", "Card · ICICI Bank", t + 2 * 60 * min)))
+        assertEquals(1, d.size)
+        assertEquals("YouTube", d[0].keep.merchant)
+    }
 }

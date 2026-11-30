@@ -65,8 +65,16 @@ class UpiNotificationListenerService : NotificationListenerService() {
             // The same SMS re-posted by the messaging app hours later is not a new payment (it keeps its time).
             if (guard.seenMessage(parsed.rawSnippet, now, exactTime = own != null)) return@launch
             // Same payment already saved or waiting? References, balances and timing decide; unsure ones go to review.
-            val verdict = guard.verdict(parsed.amount, parsed.utrRef, now, parsed.rawSnippet)
-            if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) return@launch
+            val verdict = guard.verdict(parsed.amount, parsed.utrRef, now, parsed.rawSnippet, merchant = parsed.merchant, source = parsed.bankOrApp)
+            if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) {
+                guard.nameGenericCopy(
+                    com.keepsakeai.app.data.local.PendingUpiTransactionEntity(
+                        merchant = parsed.merchant, amount = parsed.amount, currency = parsed.currency, suggestedCategory = parsed.category,
+                        bankOrApp = parsed.bankOrApp, utrRef = parsed.utrRef, rawMessage = parsed.rawSnippet, receivedAt = now
+                    )
+                )
+                return@launch
+            }
             val maybe = verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.MAYBE
             guard.learnAccounts(listOf(parsed.account))
             val type = guard.classify(parsed, now)
