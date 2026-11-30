@@ -991,7 +991,12 @@ private fun PendingCard(viewModel: MindSpaceViewModel, currencyFallback: String)
                         Text(item.merchant, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(money(item.currency.ifBlank { currencyFallback }, item.amount), style = MaterialTheme.typography.titleSmall, color = Flow.Indigo)
                     }
-                    Text("${item.bankOrApp} · ${dayLabel(startOfDay(item.receivedAt))}", fontSize = Ts.meta, color = c.muted)
+                    val maybeCopy = item.bankOrApp.endsWith(com.keepsakeai.app.finance.DupeCheck.MAYBE_MARK)
+                    Text("${item.bankOrApp.removeSuffix(com.keepsakeai.app.finance.DupeCheck.MAYBE_MARK)} · ${dayLabel(startOfDay(item.receivedAt))}", fontSize = Ts.meta, color = c.muted)
+                    if (maybeCopy) Text(
+                        "possible duplicate: same amount as one already saved, minutes apart. Two real ones? Keep both.",
+                        fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Amber, modifier = Modifier.padding(vertical = Gap.xs)
+                    )
                     val isTransfer = item.type == com.keepsakeai.app.data.local.TxnType.TRANSFER
                     Text(
                         if (isTransfer) "looks like a transfer between your accounts · tap if it's spending" else "tap if this is a transfer between your accounts",
@@ -1008,11 +1013,11 @@ private fun PendingCard(viewModel: MindSpaceViewModel, currencyFallback: String)
                     Spacer(Modifier.height(Gap.s))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "dismiss", color = c.soft, fontWeight = FontWeight.SemiBold, fontSize = Ts.title,
+                            if (maybeCopy) "it's a copy" else "dismiss", color = c.soft, fontWeight = FontWeight.SemiBold, fontSize = Ts.title,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable { viewModel.dismissPendingUpi(item) }.padding(Gap.m)
                         )
                         Spacer(Modifier.weight(1f))
-                        GradientButton("Approve", onClick = { viewModel.approvePendingUpi(item, selectedCat) }, brush = Flow.spendGradient)
+                        GradientButton(if (maybeCopy) "Keep both" else "Approve", onClick = { viewModel.approvePendingUpi(item, selectedCat) }, brush = Flow.spendGradient)
                     }
                 }
             }

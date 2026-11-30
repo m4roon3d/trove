@@ -52,8 +52,8 @@ class FinanceGuard(private val dao: MindSpaceDao, private val prefs: MoneyPrefs)
                 amount = item.amount,
                 currency = item.currency,
                 category = item.suggestedCategory,
-                notes = item.utrRef?.let { "UTR: $it" } ?: item.bankOrApp,
-                sourceMethod = if (" · " in item.bankOrApp) item.bankOrApp else "UPI · ${item.bankOrApp}",
+                notes = DupeCheck.notesFor(refOf(item), DupeCheck.balance(item.rawMessage), cleanSource(item.bankOrApp)),
+                sourceMethod = cleanSource(item.bankOrApp).let { if (" · " in it) it else "UPI · $it" },
                 timestamp = item.receivedAt,
                 type = if (invest) TxnType.INVESTMENT else TxnType.TRANSFER
             )
@@ -97,30 +97,54 @@ class FinanceGuard(private val dao: MindSpaceDao, private val prefs: MoneyPrefs)
         dao.pendingTransfers().forEach { saveTransfer(it); dao.deletePendingUpi(it) }
     }
 
-    /** True if an expense for this payment is already saved. Transfers count too, so they don't come back as spending. */
-    suspend fun expenseExists(amount: Double, utr: String?, at: Long, wide: Boolean = false): Boolean {
-        val w = if (wide) DAY else SAME_PAYMENT_WINDOW
-        if (utr != null) {
-            if (dao.countExpensesByNote("UTR: $utr") > 0) return true
-            return dao.countExpensesByAmountWindowNoUtr(amount, at - w, at + w) > 0
-        }
-        return dao.countExpensesByAmountWindow(amount, at - w, at + w) > 0
+    /** A pending item's reference: its UPI ref, or an FD/deposit/transaction number from the message. */
+    fun refOf(item: PendingUpiTransactionEntity): String? = item.utrRef ?: DupeCheck.ref(item.rawMessage)
+
+    /** The bank/app label without the "possible duplicate" mark. */
+    fun cleanSource(bankOrApp: String) = bankOrApp.removeSuffix(DupeCheck.MAYBE_MARK)
+
+    private fun routeOf(e: ExpenseEntity) = when {
+        e.sourceMethod.equals("Email", true) -> DupeCheck.Route.EMAIL
+        " · " in e.sourceMethod || e.sourceMethod.startsWith("UPI") -> DupeCheck.Route.MESSAGE
+        else -> DupeCheck.Route.OTHER
     }
+
+    private suspend fun savedNear(amount: Double, at: Long): List<DupeCheck.Msg> =
+        dao.expensesByAmountWindow(amount, at - DupeCheck.CROSS_ROUTE_WINDOW, at + DupeCheck.CROSS_ROUTE_WINDOW).map {
+            DupeCheck.Msg(it.amount, it.timestamp, DupeCheck.refFromNotes(it.notes), DupeCheck.balanceFromNotes(it.notes), routeOf(it))
+        }
+
+    private suspend fun waitingNear(amount: Double, at: Long, except: Long? = null): List<DupeCheck.Msg> =
+        dao.pendingByAmountWindow(amount, at - DupeCheck.CROSS_ROUTE_WINDOW, at + DupeCheck.CROSS_ROUTE_WINDOW).filter { it.id != except }.map {
+            DupeCheck.Msg(it.amount, it.receivedAt, refOf(it), DupeCheck.balance(it.rawMessage), DupeCheck.Route.MESSAGE)
+        }
+
+    /**
+     * Is this payment already saved or waiting for review? SAME: skip it. MAYBE: let the user decide.
+     * [text]: the message itself, for its reference and balance. [email]: it came from a bank email.
+     */
+    suspend fun verdict(amount: Double, ref: String?, at: Long, text: String = "", email: Boolean = false, includeWaiting: Boolean = true, exceptPending: Long? = null): DupeCheck.Verdict {
+        val msg = DupeCheck.Msg(
+            amount, at, ref ?: DupeCheck.ref(text), DupeCheck.balance(text),
+            if (email) DupeCheck.Route.EMAIL else DupeCheck.Route.MESSAGE
+        )
+        val olds = savedNear(amount, at) + if (includeWaiting) waitingNear(amount, at, exceptPending) else emptyList()
+        return DupeCheck.overall(msg, olds)
+    }
+
+    /** True if an expense for this payment is already saved. Transfers count too, so they don't come back as spending. */
+    suspend fun expenseExists(amount: Double, utr: String?, at: Long, wide: Boolean = false, text: String = ""): Boolean =
+        verdict(amount, utr, at, text, email = wide, includeWaiting = false) == DupeCheck.Verdict.SAME
 
     /** True if this exact bank message reached trove before (checked and remembered in one step). */
-    fun seenMessage(body: String, at: Long): Boolean {
+    fun seenMessage(body: String, at: Long, exactTime: Boolean = false): Boolean {
         val fp = MessageFingerprint.of(body) ?: return false
-        return prefs.seenMessage(fp, at)
+        return prefs.seenMessage(fp, at, exactTime)
     }
 
-    /** True if the payment is already saved or already waiting in the review queue. */
-    suspend fun isDuplicate(amount: Double, utr: String?, at: Long, wide: Boolean = false): Boolean {
-        if (expenseExists(amount, utr, at, wide)) return true
-        // With a UPI ref, the ref alone tells two same-amount payments apart.
-        if (utr != null) return dao.countPendingByUtr(utr) > 0
-        val w = if (wide) DAY else SAME_PAYMENT_WINDOW
-        return dao.countPendingByAmountWindow(amount, at - w, at + w) > 0
-    }
+    /** True if the payment is certainly already saved or waiting in the review queue. */
+    suspend fun isDuplicate(amount: Double, utr: String?, at: Long, wide: Boolean = false, text: String = ""): Boolean =
+        verdict(amount, utr, at, text, email = wide) == DupeCheck.Verdict.SAME
 
     companion object {
         const val SAME_PAYMENT_WINDOW = 5 * 60_000L

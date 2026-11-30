@@ -661,7 +661,16 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun approvePendingUpi(item: PendingUpiTransactionEntity, categoryOverride: String = item.suggestedCategory) {
         viewModelScope.launch {
             // An email or another message may have saved this payment while it waited for review.
-            if (guard.expenseExists(item.amount, item.utrRef, item.receivedAt)) {
+            // Not for a "possible duplicate": approving it is you saying "keep both".
+            val keepBoth = item.bankOrApp.endsWith(com.keepsakeai.app.finance.DupeCheck.MAYBE_MARK)
+            if (!keepBoth && guard.expenseExists(item.amount, item.utrRef, item.receivedAt, text = item.rawMessage)) {
+                dao.deletePendingUpi(item)
+                refreshWidget()
+                return@launch
+            }
+            if (item.type == TxnType.INVESTMENT || item.type == TxnType.TRANSFER) {
+                // Filed under Investments or Transfers, never as spending.
+                guard.saveTransfer(item)
                 dao.deletePendingUpi(item)
                 refreshWidget()
                 return@launch
@@ -672,8 +681,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     amount = item.amount,
                     currency = item.currency,
                     category = categoryOverride,
-                    notes = item.utrRef?.let { "UTR: $it" } ?: item.bankOrApp,
-                    sourceMethod = if (" · " in item.bankOrApp) item.bankOrApp else "UPI · ${item.bankOrApp}",
+                    notes = com.keepsakeai.app.finance.DupeCheck.notesFor(guard.refOf(item), com.keepsakeai.app.finance.DupeCheck.balance(item.rawMessage), guard.cleanSource(item.bankOrApp)),
+                    sourceMethod = guard.cleanSource(item.bankOrApp).let { if (" · " in it) it else "UPI · $it" },
                     timestamp = item.receivedAt,
                     type = item.type
                 )
@@ -709,7 +718,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun approveAllPendingUpi() {
         viewModelScope.launch {
-            pendingUpi.value.forEach { approvePendingUpi(it) }
+            pendingUpi.value.filterNot { it.bankOrApp.endsWith(com.keepsakeai.app.finance.DupeCheck.MAYBE_MARK) }.forEach { approvePendingUpi(it) } // possible duplicates wait for you
         }
     }
 
@@ -732,11 +741,15 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             var filedAsTransfers = 0
             scan.debits.forEach { sd ->
                 val item = sd.item
-                val seen = upiKey(item) in dismissed || guard.isDuplicate(item.amount, item.utrRef, item.receivedAt) ||
-                    guard.seenMessage(item.rawMessage, item.receivedAt)
-                if (seen) return@forEach
+                if (upiKey(item) in dismissed || guard.seenMessage(item.rawMessage, item.receivedAt, exactTime = true)) return@forEach
+                val verdict = guard.verdict(item.amount, item.utrRef, item.receivedAt, item.rawMessage)
+                if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) return@forEach
+                val maybe = verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.MAYBE
                 val type = guard.classify(sd.parsed, item.receivedAt)
-                if (type == TxnType.TRANSFER || type == TxnType.INVESTMENT) {
+                if (maybe) {
+                    // Can't tell if this is a copy of one already saved: you decide (keep both, or drop it).
+                    fresh.add(item.copy(type = type, bankOrApp = item.bankOrApp + com.keepsakeai.app.finance.DupeCheck.MAYBE_MARK))
+                } else if (type == TxnType.TRANSFER || type == TxnType.INVESTMENT) {
                     // Money between your own accounts needs no review: file it under Transfers.
                     guard.saveTransfer(item.copy(type = type))
                     filedAsTransfers++
@@ -839,7 +852,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 val to = item.receivedAt + 5 * 60_000
                 val utr = item.utrRef
                 // Not saved yet (for example the bank email never arrived)? File it as a transfer now.
-                if (!guard.isDuplicate(item.amount, utr, item.receivedAt)) guard.saveTransfer(item.copy(type = TxnType.TRANSFER))
+                if (!guard.isDuplicate(item.amount, utr, item.receivedAt, text = item.rawMessage)) guard.saveTransfer(item.copy(type = TxnType.TRANSFER))
                 if (utr != null) {
                     dao.markExpenseTransferByNote("UTR: $utr")
                     dao.markPendingTransferByUtr(utr)

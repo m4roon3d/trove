@@ -92,6 +92,21 @@ object UpiSmsInboxScanner {
      * sometimes send a debit alert twice. Collapse by UPI ref, else by same amount
      * within five minutes.
      */
+    /**
+     * A second copy of one SMS (dual SIM, backups): same text, or the same reference, or the same balance, within
+     * minutes. Two real debits of the same amount differ in reference or balance and are both kept.
+     */
+    private fun sameCopy(a: PendingUpiTransactionEntity, b: PendingUpiTransactionEntity): Boolean {
+        if (a.amount != b.amount || kotlin.math.abs(a.receivedAt - b.receivedAt) > com.keepsakeai.app.finance.DupeCheck.SAME_ROUTE_WINDOW) return false
+        if (com.keepsakeai.app.finance.MessageFingerprint.of(a.rawMessage) == com.keepsakeai.app.finance.MessageFingerprint.of(b.rawMessage)) return true
+        val ra = com.keepsakeai.app.finance.DupeCheck.ref(a.rawMessage)
+        val rb = com.keepsakeai.app.finance.DupeCheck.ref(b.rawMessage)
+        if (ra != null && rb != null) return ra == rb
+        val ba = com.keepsakeai.app.finance.DupeCheck.balance(a.rawMessage)
+        val bb = com.keepsakeai.app.finance.DupeCheck.balance(b.rawMessage)
+        return ba != null && ba == bb
+    }
+
     private fun dedupe(items: List<ScannedDebit>): List<ScannedDebit> {
         val out = mutableListOf<ScannedDebit>()
         val refs = HashSet<String>()
@@ -99,7 +114,7 @@ object UpiSmsInboxScanner {
             val ref = it.item.utrRef
             if (ref != null) {
                 if (!refs.add(ref)) continue
-            } else if (out.any { o -> o.item.utrRef == null && o.item.amount == it.item.amount && kotlin.math.abs(o.item.receivedAt - it.item.receivedAt) < 5 * 60_000 }) {
+            } else if (out.any { o -> o.item.utrRef == null && sameCopy(o.item, it.item) }) {
                 continue
             }
             out.add(it)

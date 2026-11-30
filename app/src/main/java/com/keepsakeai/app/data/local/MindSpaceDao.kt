@@ -96,7 +96,7 @@ interface MindSpaceDao {
     @Query("UPDATE pending_upi_transactions SET type = 'TRANSFER' WHERE (:anyUtr = 1 OR utrRef IS NULL) AND type = 'EXPENSE' AND amount = :amount AND receivedAt BETWEEN :from AND :to")
     suspend fun markPendingTransferByAmount(amount: Double, from: Long, to: Long, anyUtr: Int): Int
 
-    @Query("UPDATE expenses SET type = 'TRANSFER' WHERE notes = :note AND type = 'EXPENSE'")
+    @Query("UPDATE expenses SET type = 'TRANSFER' WHERE (notes = :note OR notes LIKE :note || ' · %') AND type = 'EXPENSE'")
     suspend fun markExpenseTransferByNote(note: String): Int
 
     /** Message-sourced expenses only (sourceMethod "Channel · Bank"), never receipts or manual entries. */
@@ -133,6 +133,12 @@ interface MindSpaceDao {
 
     @Query("SELECT COUNT(*) FROM expenses WHERE amount = :amount AND timestamp BETWEEN :from AND :to")
     suspend fun countExpensesByAmountWindow(amount: Double, from: Long, to: Long): Int
+
+    @Query("SELECT * FROM expenses WHERE amount = :amount AND timestamp BETWEEN :from AND :to")
+    suspend fun expensesByAmountWindow(amount: Double, from: Long, to: Long): List<ExpenseEntity>
+
+    @Query("SELECT * FROM pending_upi_transactions WHERE amount = :amount AND receivedAt BETWEEN :from AND :to")
+    suspend fun pendingByAmountWindow(amount: Double, from: Long, to: Long): List<PendingUpiTransactionEntity>
 
     /** Same amount in a window, ignoring expenses that carry their own UPI ref (those are told apart by the ref). */
     @Query("SELECT COUNT(*) FROM expenses WHERE amount = :amount AND notes NOT LIKE 'UTR: %' AND timestamp BETWEEN :from AND :to")

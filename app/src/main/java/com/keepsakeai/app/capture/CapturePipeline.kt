@@ -94,7 +94,8 @@ class CapturePipeline(private val app: MindSpaceApp) {
         analyzed.detectedExpense?.let { exp ->
             // The same payment often arrives by SMS and by email: skip if one is already within a day.
             val guard = com.keepsakeai.app.finance.FinanceGuard(dao, com.keepsakeai.app.data.preferences.MoneyPrefs(app))
-            val dupe = source == CaptureSource.EMAIL && guard.isDuplicate(exp.amount, null, time, wide = true)
+            // Two real payments of the same amount (say, two FDs) are kept; only a sure copy is skipped.
+            val dupe = source == CaptureSource.EMAIL && guard.isDuplicate(exp.amount, null, time, wide = true, text = analyzed.title + " " + text)
             if (!dupe) {
                 dao.insertExpense(
                     ExpenseEntity(

@@ -16,7 +16,7 @@ object DuplicateFinder {
     data class Dupe(val remove: ExpenseEntity, val keep: ExpenseEntity)
 
     private fun isMessage(e: ExpenseEntity) = " · " in e.sourceMethod || e.sourceMethod.startsWith("UPI (")
-    private fun utrOf(e: ExpenseEntity): String? = e.notes.takeIf { it.startsWith("UTR: ") }?.removePrefix("UTR: ")?.trim()?.ifBlank { null }
+    private fun utrOf(e: ExpenseEntity): String? = DupeCheck.refFromNotes(e.notes)
 
     /** Which copy to keep: a bank message with a UPI ref is the most exact, then any message, then email, then the rest. */
     private fun rank(e: ExpenseEntity): Int = when {
@@ -27,16 +27,24 @@ object DuplicateFinder {
     }
 
     private fun sameEvent(a: ExpenseEntity, b: ExpenseEntity, messages: Map<Long, String>): Boolean {
-        val ua = utrOf(a)
-        val ub = utrOf(b)
+        val ma = messages[a.timestamp]
+        val mb = messages[b.timestamp]
+        val ua = utrOf(a) ?: ma?.let { DupeCheck.ref(it) }
+        val ub = utrOf(b) ?: mb?.let { DupeCheck.ref(it) }
         if (ua != null && ub != null) return ua == ub
+        // A different balance after each one: two real payments of the same amount (two FDs, say).
+        val ba = DupeCheck.balanceFromNotes(a.notes) ?: ma?.let { DupeCheck.balance(it) }
+        val bb = DupeCheck.balanceFromNotes(b.notes) ?: mb?.let { DupeCheck.balance(it) }
+        if (ba != null && bb != null && ba != bb) return false
+        // Two emails, or two messages, are only copies when they arrive minutes apart.
+        if (a.sourceMethod == "Email" && b.sourceMethod == "Email") return abs(a.timestamp - b.timestamp) <= DupeCheck.SAME_ROUTE_WINDOW
         if (isMessage(a) && isMessage(b)) {
             val fa = messages[a.timestamp]?.let { MessageFingerprint.of(it) }
             val fb = messages[b.timestamp]?.let { MessageFingerprint.of(it) }
             // The same SMS saved again when the notification was re-posted, hours apart.
             if (fa != null && fb != null) return fa == fb && abs(a.timestamp - b.timestamp) <= 3 * DAY
         }
-        val window = if (isMessage(a) && isMessage(b)) MINUTES_5 else DAY
+        val window = if (isMessage(a) && isMessage(b)) DupeCheck.SAME_ROUTE_WINDOW else DAY
         return abs(a.timestamp - b.timestamp) <= window
     }
 

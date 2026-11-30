@@ -57,13 +57,17 @@ class MoneyPrefs(context: Context) {
      * (a re-posted notification, or the inbox scan meeting a message the listener already saved).
      */
     @Synchronized
-    fun seenMessage(fingerprint: String, now: Long): Boolean {
+    /**
+     * [exactTime]: [now] is the message's own time (SMS date, or a notification's `when`). Then identical text is
+     * only the same message at the same moment; two identical alerts minutes apart are two real events.
+     */
+    fun seenMessage(fingerprint: String, now: Long, exactTime: Boolean = false): Boolean {
         val keep = 4L * 24 * 60 * 60 * 1000
         val live = prefs.getStringSet("seen_msgs", emptySet()).orEmpty().mapNotNull { e ->
             val at = e.substringAfter('@', "").toLongOrNull() ?: return@mapNotNull null
-            if (now - at in 0..keep) e.substringBefore('@') to at else null
+            if (kotlin.math.abs(now - at) <= keep) e.substringBefore('@') to at else null
         }
-        if (live.any { it.first == fingerprint }) return true
+        if (live.any { it.first == fingerprint && (!exactTime || kotlin.math.abs(it.second - now) <= 2 * 60_000L) }) return true
         prefs.edit().putStringSet("seen_msgs", (live + (fingerprint to now)).takeLast(400).map { "${it.first}@${it.second}" }.toSet()).apply()
         return false
     }
