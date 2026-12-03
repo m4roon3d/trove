@@ -3,6 +3,8 @@ name: Smoke test on emulators
 # Installs the debug APK fresh on clean emulators, opens it, taps around, and saves any crash log.
 on:
   workflow_dispatch:
+  push:
+    branches: [emulator-smoke-test]
 
 jobs:
   smoke:
