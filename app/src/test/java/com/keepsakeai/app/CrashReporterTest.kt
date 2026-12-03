@@ -18,4 +18,12 @@ class CrashReporterTest {
         val e = runCatching { deep(300) }.exceptionOrNull()!!
         assertTrue(CrashReporter.report("main", e).lines().size <= 90)
     }
+
+    @Test fun androidRecordedExitsWorthReporting() {
+        assertTrue(CrashReporter.exitReason(13, "MemoryLimiter:AnonSwap")!!.contains("memory limiter"))
+        assertTrue(CrashReporter.exitReason(6, null)!!.contains("ANR"))
+        assertTrue(CrashReporter.exitReason(5, null)!!.contains("native"))
+        assertTrue(CrashReporter.exitReason(10, "user swiped away") == null) // REASON_USER_REQUESTED
+        assertTrue(CrashReporter.exitReason(4, null) == null)              // REASON_CRASH: our own handler has it
+    }
 }
