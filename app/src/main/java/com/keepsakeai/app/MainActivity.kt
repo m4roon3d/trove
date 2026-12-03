@@ -119,6 +119,31 @@ class MainActivity : FragmentActivity() {
                     onDispose { }
                 }
                 var selectedTab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
+                // trove crashed last time: offer to send the report.
+                var crash by remember { mutableStateOf(com.keepsakeai.app.diag.CrashReporter.pending(this@MainActivity)) }
+                crash?.let { report ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { com.keepsakeai.app.diag.CrashReporter.clear(this@MainActivity); crash = null },
+                        title = { androidx.compose.material3.Text("trove closed unexpectedly") },
+                        text = {
+                            androidx.compose.material3.Text(
+                                "Sorry about that. Sending the crash report helps get it fixed. It has the error and your phone " +
+                                    "model, and nothing from your memories."
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                com.keepsakeai.app.diag.CrashReporter.share(this@MainActivity, report)
+                                com.keepsakeai.app.diag.CrashReporter.clear(this@MainActivity); crash = null
+                            }) { androidx.compose.material3.Text("Send report") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { com.keepsakeai.app.diag.CrashReporter.clear(this@MainActivity); crash = null }) {
+                                androidx.compose.material3.Text("Not now")
+                            }
+                        }
+                    )
+                }
                 // Several photos shared at once: one card, or a card each?
                 val album by viewModel.albumChoice.collectAsState()
                 album?.let { (uris, _) ->

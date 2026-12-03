@@ -32,6 +32,8 @@ class MindSpaceApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash anywhere after this is kept for a report.
+        com.keepsakeai.app.diag.CrashReporter.install(this)
         ThemeStore.load(this)
         com.keepsakeai.app.notify.Notifier.createChannels(this)
         database = MindSpaceDatabase.getInstance(this)
