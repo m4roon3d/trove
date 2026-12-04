@@ -350,7 +350,7 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
             // The intents engine's view of this card: what it means to do, and its state.
             item { com.keepsakeai.app.ui.screens.IntentChips(viewModel, m.id, m.title) }
             if (com.keepsakeai.app.travel.Trips.isTrip(m)) item {
-                GradientButton("Open trip mode", onClick = { viewModel.overlay.value = "trip:${m.id}" }, modifier = Modifier.fillMaxWidth())
+                GradientButton("Open trip mode", onClick = { viewModel.closeAllMemories(); viewModel.overlay.value = "trip:${m.id}" }, modifier = Modifier.fillMaxWidth())
             }
             if (com.keepsakeai.app.places.BucketList.isPlace(m)) item {
                 val spot = com.keepsakeai.app.places.BucketList.spot(m)

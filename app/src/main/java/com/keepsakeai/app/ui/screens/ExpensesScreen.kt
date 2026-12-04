@@ -247,7 +247,8 @@ fun ExpensesScreen(
     val prevTotal = remember(period, expenses, filter) {
         previousRange(period)?.let { expenses.inRange(it).applyFilter(filter).sumOf { e -> e.amount } }
     }
-    val change = prevTotal?.let { percentChange(total, it) }
+    // Only compare with a period that had real spending; ₹300 "before" tracking began isn't a baseline (no "▲ 104980%").
+    val change = prevTotal?.takeIf { it >= maxOf(1000.0, total * 0.1) }?.let { percentChange(total, it) }
     val trend = remember(shown, range) { shown.buckets(range) }
     // Each dashboard ignores its own dimension so the other slices stay visible (dimmed).
     val forCategories = remember(inPeriod, filter) { inPeriod.applyFilter(filter.copy(categories = emptySet())) }
@@ -454,11 +455,11 @@ fun ExpensesScreen(
 
         // Hero: total, change, average, trend
         item {
-            GradientCard(Flow.spendGradient, Modifier.fillMaxWidth(), glow = Flow.Emerald) {
+            GradientCard(Flow.spendGradient, Modifier.fillMaxWidth(), glow = Flow.spendGlow) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (filter.isActive) "${period.label} · filtered" else "spent ${period.label}",
-                        color = Color(0xFFD1FAE5), fontSize = Ts.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                        color = Color.White.copy(alpha = 0.85f), fontSize = Ts.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
                     )
                     if (change != null) {
                         val up = change > 0
