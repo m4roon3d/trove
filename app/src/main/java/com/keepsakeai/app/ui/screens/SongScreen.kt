@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
@@ -229,7 +230,7 @@ fun MusicLinks(links: List<Pair<String, String>>, modifier: Modifier = Modifier)
             ) {
                 if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(26.dp).clip(CircleShape))
                 else Box(Modifier.size(26.dp).clip(CircleShape).background(Flow.primaryGradient), contentAlignment = Alignment.Center) {
-                    Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.size(8.dp))
                 Text(name, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text)
