@@ -14,6 +14,11 @@ if (keystorePropsFile.exists()) {
     keystoreProps.load(FileInputStream(keystorePropsFile))
 }
 
+// Room writes each database version's schema here, so upgrade steps can be checked against it.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 android {
     namespace = "com.keepsakeai.app"
     compileSdk = 35

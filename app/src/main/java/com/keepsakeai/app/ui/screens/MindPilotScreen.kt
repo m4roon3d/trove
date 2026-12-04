@@ -130,6 +130,7 @@ fun MindPilotScreen(
                 gradientSuffix = "pilot",
                 leading = { LogoMark(size = 46.dp, glyph = MarkGlyph.ORBIT) }
             ) {
+                GlassButton("open", onClick = { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_INTENTS })
                 GlassButton(
                     "new",
                     onClick = { query = ""; viewModel.pilotResponses.value = emptyList(); viewModel.pilotFocus.value = null },

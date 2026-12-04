@@ -390,6 +390,7 @@ fun HomeFeedScreen(
             }
             if (com.keepsakeai.app.ui.theme.ThemeStore.festive && com.keepsakeai.app.delight.Festivals.today()?.greeting?.isNotBlank() == true) item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.FestivalGreeting() }
             item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.screens.TripHomeCard(viewModel) }
+            item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.screens.OpenIntentsCard(viewModel) }
             item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.BucketProgressCard(allMemories, onOpen = { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_BUCKET }) }
             item(span = StaggeredGridItemSpan.FullLine) { OnThisDayCard(allMemories, expenses, onOpen = { viewModel.openMemory(it) }) }
             // Threads you're in the middle of, then a compact money row

@@ -94,6 +94,11 @@ class CapturePipeline(private val app: MindSpaceApp) {
             )
         )
 
+        // A booking confirmation, cancellation or refund email can move an intent along.
+        if (source == CaptureSource.EMAIL) runCatching {
+            dao.getRecentMemories(5).firstOrNull { it.id == memoryId }?.let { com.keepsakeai.app.intents.engine.IntentEngine.onEmail(app, it) }
+        }
+
         var expenseAdded = false
         analyzed.detectedExpense?.let { exp ->
             // The same payment often arrives by SMS and by email: skip if one is already within a day.
@@ -113,6 +118,7 @@ class CapturePipeline(private val app: MindSpaceApp) {
                     )
                 )
                 expenseAdded = true
+                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, exp.merchant, exp.amount, time) }
             }
         }
         // Lasting facts about the user, without duplicates.

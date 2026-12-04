@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -253,4 +254,32 @@ interface MindSpaceDao {
 
     @Query("UPDATE memories SET lat = :lat, lng = :lng WHERE id = :id")
     suspend fun setMemoryCoords(id: Long, lat: Double, lng: Double)
+
+    // ── Intents engine ──
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIntent(i: IntentEntity): Long
+
+    @Update
+    suspend fun updateIntent(i: IntentEntity)
+
+    @Query("SELECT * FROM intents WHERE dedupeKey = :key LIMIT 1")
+    suspend fun intentByKey(key: String): IntentEntity?
+
+    @Query("SELECT * FROM intents WHERE id = :id LIMIT 1")
+    suspend fun intentById(id: Long): IntentEntity?
+
+    @Query("SELECT * FROM intents WHERE status IN ('open', 'snoozed')")
+    suspend fun openIntents(): List<IntentEntity>
+
+    @Query("SELECT * FROM intents")
+    suspend fun allIntents(): List<IntentEntity>
+
+    @Query("SELECT * FROM intents ORDER BY CASE WHEN status IN ('open', 'snoozed') THEN 0 ELSE 1 END, COALESCE(dueAt, 9000000000000000), createdAt DESC")
+    fun observeIntents(): Flow<List<IntentEntity>>
+
+    @Insert
+    suspend fun insertIntentEvent(e: IntentEventEntity)
+
+    @Query("SELECT * FROM intent_events WHERE intentId = :id ORDER BY at")
+    suspend fun intentEvents(id: Long): List<IntentEventEntity>
 }

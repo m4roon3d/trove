@@ -60,6 +60,10 @@ class MindSpaceApp : Application() {
         androidx.work.WorkManager.getInstance(this).cancelUniqueWork("places_visited")
         // Geofences don't survive a reboot or reinstall: put the errand alerts back.
         runCatching { com.keepsakeai.app.intents.PlaceAlerts.sync(this) }
+        // The intents engine picks up what the bucket list, trips, money owed, errands and to-dos already hold.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { com.keepsakeai.app.intents.engine.IntentEngine.reconcile(this@MindSpaceApp, force = true) }
+        }
     }
 
     private fun scheduleDailyMindSuggest() {
