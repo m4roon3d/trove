@@ -185,6 +185,8 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
             item { SectionLabel(if (results.size == 1) "best match" else "best guesses") }
             items(results, key = { "r_" + it.label }) { s -> SongResult(viewModel, s, context) }
         }
+        // Daily playlists from your saved songs
+        item { PlaylistSection(viewModel, songCount = memories.count { SongFind.isSong(it) }) }
         // 4. Yours
         if (mine.isNotEmpty()) {
             item { SectionLabel(if (query.isBlank()) "your songs" else "in your songs") }
@@ -210,6 +212,42 @@ private fun SongResult(viewModel: MindSpaceViewModel, s: Song, context: android.
         GradientButton("save to listen", onClick = { viewModel.saveSong(s) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(Gap.s))
         MusicLinks(SongFind.links(s))
+    }
+}
+
+/** "Playlists for you": refreshed every evening from the songs you've saved, or now with refresh. */
+@Composable
+private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    val picks by viewModel.playlists.collectAsState()
+    val loading by viewModel.playlistsLoading.collectAsState()
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("playlists for you", Modifier.weight(1f))
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Flow.Indigo)
+            else if (songCount >= com.keepsakeai.app.songs.PlaylistPicks.MIN_SONGS) Pill("refresh", false, { viewModel.refreshPlaylists() })
+        }
+        Spacer(Modifier.height(Gap.s))
+        if (picks.isEmpty()) {
+            Text(
+                if (songCount < com.keepsakeai.app.songs.PlaylistPicks.MIN_SONGS) "Save a couple of songs and trove will suggest playlists every evening."
+                else "Tap refresh, or wait for this evening's picks.",
+                fontSize = Ts.meta, color = c.muted
+            )
+        }
+        picks.forEach { p ->
+            GlassCard(Modifier.fillMaxWidth().padding(bottom = Gap.s), onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) } }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.name, fontFamily = Display, fontSize = Ts.body, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f), maxLines = 2)
+                    if (p.isNew) Text("new", fontSize = Ts.caption, fontWeight = FontWeight.Bold, color = Color.White,
+                        modifier = Modifier.clip(CircleShape).background(Flow.primaryGradient).padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+                if (p.why.isNotBlank()) Text(p.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(Gap.s))
+                MusicLinks(listOf(p.service to p.url))
+            }
+        }
     }
 }
 

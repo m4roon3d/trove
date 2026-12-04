@@ -194,6 +194,25 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         if (r.isError) null else r.content
     }
 
+    /** Playlists on the four services that fit the songs the user has saved; good ones and recent ones, none from [avoid]. */
+    suspend fun playlistPicks(taste: List<String>, avoid: List<String>): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val prompt = """
+            These are songs the user saved after hearing them (newest first):
+            ${taste.joinToString("\n") { "- $it" }}
+
+            Use Google Search to find 6 to 8 real, public playlists they'd enjoy, spread across Spotify, YouTube Music, JioSaavn
+            and Apple Music (India). Mix the best-known, well-followed ones with ones that are new or freshly updated this month,
+            and match the languages, eras and moods in their songs. ${if (avoid.isNotEmpty()) "Don't suggest these again: ${avoid.take(40).joinToString("; ")}." else ""}
+            Reply ONLY with JSON: [{"service": "Spotify | YouTube Music | JioSaavn | Apple Music", "name": "exact playlist name",
+            "url": "the playlist's own link if you found it, else null", "why": "one short line tying it to their songs",
+            "new": true if it is new or freshly updated}]. Don't invent playlists or links.
+        """.trimIndent()
+        val r = callGemini(key, prompt, grounded = true, feature = "playlists for you")
+        if (r.isError) null else r.content
+    }
+
     /** A clip of music playing nearby, or the user humming/singing: what song is it? */
     suspend fun findSongByAudio(m4a: ByteArray, humming: Boolean): String? = withContext(Dispatchers.IO) {
         val key = keyStore.geminiKey

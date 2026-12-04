@@ -37,6 +37,7 @@ class MindSpaceApp : Application() {
         ThemeStore.load(this)
         com.keepsakeai.app.delight.NewForYou.load(this)
         com.keepsakeai.app.worker.TripDayWorker.schedule(this)
+        runCatching { com.keepsakeai.app.worker.PlaylistWorker.schedule(this) }
         com.keepsakeai.app.notify.Notifier.createChannels(this)
         database = MindSpaceDatabase.getInstance(this)
         apiKeyStore = ApiKeyStore(this)
