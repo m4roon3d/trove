@@ -42,7 +42,8 @@ jobs:
         if: ${{ !inputs.new_tag }}
         run: |
           if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.9; fi
-          chmod +x gradlew && ./gradlew --no-daemon assembleDebug -q
+          # above any release, so it installs over the old build
+          chmod +x gradlew && GITHUB_RUN_NUMBER=99999 ./gradlew --no-daemon assembleDebug -q
           cp app/build/outputs/apk/debug/*.apk new.apk
       - name: Download APKs
         env: { GH_TOKEN: "${{ github.token }}" }
