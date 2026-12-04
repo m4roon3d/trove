@@ -59,3 +59,16 @@ class SongFindTest {
         assertTrue("[Spotify](https://open.spotify.com/search/" in t)
     }
 }
+
+class SongCardLinksTest {
+    @Test fun splitsTheCardIntoTextAndButtons() {
+        val raw = SongFind.cardText(Song("Pyaar Yeh Jaane Kaisa Hai", "Suresh Wadkar & Kavita Krishnamurthy", "Rangeela", "1995", "Hindi"),
+            "by listening", "near J. P. Nagar, on 4 Dec 2026, 11:04 PM")
+        assertEquals(listOf("Spotify", "YouTube Music", "JioSaavn", "Apple Music"), SongFind.linksIn(raw).map { it.first })
+        val text = SongFind.withoutLinks(raw)
+        assertEquals(false, "http" in text)
+        assertTrue(text.endsWith("Found by listening, near J. P. Nagar, on 4 Dec 2026, 11:04 PM"))
+        // Other links in a note stay in the text.
+        assertEquals("See [Booking.com](https://booking.com/x)", SongFind.withoutLinks("See [Booking.com](https://booking.com/x)"))
+    }
+}

@@ -258,8 +258,9 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                 }
             }
         }
-        // Name (or rename) the place: nearby businesses from OpenStreetMap, or type your own.
-        if (!editing) {
+        // Name (or rename) the place: nearby businesses from OpenStreetMap, or type your own. Not for songs.
+        val isSong = com.keepsakeai.app.songs.SongFind.isSong(m)
+        if (!editing && !isSong) {
             item {
                 val named = com.keepsakeai.app.places.PlaceTag.placeOf(m.rawContent) ?: com.keepsakeai.app.places.PlaceTag.plainPlace(m.rawContent)
                 Text(
@@ -287,7 +288,25 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                 SectionLabel("full text")
                 Spacer(Modifier.height(Gap.s))
                 if (editing) GlassField(body, { body = it }, "Notes", Modifier.fillMaxWidth(), singleLine = false, minLines = 4)
-                else SelectionContainer { Text(explored?.first ?: m.rawContent, style = MaterialTheme.typography.bodyMedium, color = c.text) }
+                else {
+                    val text = explored?.first ?: m.rawContent
+                    // Links show as links (and a song's music links as buttons below).
+                    SelectionContainer {
+                        Text(
+                            com.keepsakeai.app.ui.components.simpleMarkdown(if (isSong) com.keepsakeai.app.songs.SongFind.withoutLinks(text) else text, citeColor = Flow.Indigo),
+                            style = MaterialTheme.typography.bodyMedium, color = c.text
+                        )
+                    }
+                    if (isSong) {
+                        val links = com.keepsakeai.app.songs.SongFind.linksIn(text)
+                        if (links.isNotEmpty()) {
+                            Spacer(Modifier.height(Gap.m))
+                            SectionLabel("listen on")
+                            Spacer(Modifier.height(Gap.s))
+                            MusicLinks(links)
+                        }
+                    }
+                }
             }
         }
         val exploredItems = explored?.second.orEmpty()

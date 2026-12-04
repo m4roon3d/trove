@@ -59,6 +59,24 @@ object SongFind {
         )
     }
 
+    /** Each service's Android app, so its own icon can be shown (from the phone, when it's installed). */
+    val APPS = mapOf(
+        "Spotify" to "com.spotify.music",
+        "YouTube Music" to "com.google.android.apps.youtube.music",
+        "JioSaavn" to "com.jio.media.jiobeats",
+        "Apple Music" to "com.apple.android.music",
+    )
+
+    private val linkLine = Regex("""^\[([^\]]+)]\((https?://[^)\s]+)\)$""")
+
+    /** The music links kept in a song card's text. */
+    fun linksIn(raw: String): List<Pair<String, String>> =
+        raw.lines().mapNotNull { l -> linkLine.find(l.trim())?.let { it.groupValues[1] to it.groupValues[2] } }.filter { it.first in APPS }
+
+    /** A song card's text without its link lines (they're shown as buttons). */
+    fun withoutLinks(raw: String): String =
+        raw.lines().filterNot { l -> linkLine.find(l.trim())?.groupValues?.get(1) in APPS }.joinToString("\n").trimEnd()
+
     /** The card's text: who, what, where it's from, how you found it, and the links. */
     fun cardText(song: Song, via: String, heardAt: String?): String = buildString {
         appendLine(song.label)
