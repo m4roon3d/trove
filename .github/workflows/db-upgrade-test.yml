@@ -1,0 +1,51 @@
+name: Database upgrade test
+
+# Installs an older build, puts a card in its database, upgrades to a newer build
+# and checks the card is still there, the database moved to the new version and
+# the app did not crash.
+on:
+  workflow_dispatch:
+    inputs:
+      old_tag:
+        description: Release to start from
+        default: build-128
+      new_tag:
+        description: Release to upgrade to
+        required: true
+      api:
+        description: Android API level
+        default: "35"
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Download both APKs
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "${{ inputs.old_tag }}" -p '*.apk' -O old.apk
+          gh release download "${{ inputs.new_tag }}" -p '*.apk' -O new.apk
+          ls -l *.apk
+      - name: Upgrade on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/db-upgrade-test.sh
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-upgrade-logs
+          path: out/
