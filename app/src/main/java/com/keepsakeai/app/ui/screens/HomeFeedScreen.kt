@@ -388,7 +388,7 @@ fun HomeFeedScreen(
                     }
                 }
             }
-            item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.BucketProgressCard(allMemories) }
+            item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.BucketProgressCard(allMemories, onOpen = { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_BUCKET }) }
             item(span = StaggeredGridItemSpan.FullLine) { OnThisDayCard(allMemories, expenses, onOpen = { viewModel.openMemory(it) }) }
             // Threads you're in the middle of, then a compact money row
             item(span = StaggeredGridItemSpan.FullLine) {

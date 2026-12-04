@@ -545,6 +545,19 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun captureImageUri(uri: Uri, source: CaptureSource = CaptureSource.CAMERA_SCAN) = captureMediaUris(listOf(uri), source)
 
     /** Photos and videos from the gallery or share sheet, one after another (keeps Gemini under its rate limit). */
+    /** Adds photos to a card (an "after" photo for something ticked off, say). */
+    fun addPhotos(m: MemoryEntity, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val added = uris.mapNotNull { u -> withContext(Dispatchers.IO) { com.keepsakeai.app.capture.ImagePrep.importToSnaps(app, u) }?.toString() }
+            if (added.isEmpty()) { statusMessage.value = "Couldn't add that photo."; return@launch }
+            val current = dao.getRecentMemories(5000).firstOrNull { it.id == m.id } ?: m
+            val all = (current.photoUrisCsv.split(",").map { it.trim() }.filter { it.isNotBlank() } + added).distinct()
+            dao.updateMemory(current.copy(photoUrisCsv = all.joinToString(",")))
+            statusMessage.value = if (added.size == 1) "Photo added" else "${added.size} photos added"
+        }
+    }
+
     /** Several photos shared at once wait here while you choose: one card, or a card each. */
     val albumChoice = MutableStateFlow<Pair<List<Uri>, CaptureSource>?>(null)
 

@@ -290,6 +290,7 @@ class MainActivity : FragmentActivity() {
                                 )
                                 OVERLAY_NEAR -> com.keepsakeai.app.ui.screens.NearHereScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 OVERLAY_JOURNAL -> VoiceJournalScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
+                                OVERLAY_BUCKET -> com.keepsakeai.app.ui.screens.BucketScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 else -> viewModel.overlay.value = null
                             }
                         }
@@ -420,6 +421,7 @@ class MainActivity : FragmentActivity() {
         const val OVERLAY_BRIEF = "brief"
         const val OVERLAY_JOURNAL = "journal"
         const val OVERLAY_NEAR = "near"
+        const val OVERLAY_BUCKET = "bucket"
         const val TAB_HOME = 0
         const val TAB_SNAPSAKE = 1
         const val TAB_PILOT = 2

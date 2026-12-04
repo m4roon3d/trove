@@ -200,14 +200,14 @@ object Xp {
 
 /** Home card: how much of the bucket list is ticked off. Arcade shows it as level and XP. */
 @Composable
-fun BucketProgressCard(all: List<MemoryEntity>, modifier: Modifier = Modifier) {
+fun BucketProgressCard(all: List<MemoryEntity>, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
     val c = LocalFlow.current
     val onList = all.filter { BucketList.canTickOff(it) }
     if (onList.isEmpty()) return
     val done = onList.count { BucketList.isDone(it) }
     val arcade = ThemeStore.palette.arcade
     val pts = Xp.points(done, onList.size - done)
-    GlassCard(modifier.fillMaxWidth()) {
+    GlassCard(modifier.fillMaxWidth(), onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
