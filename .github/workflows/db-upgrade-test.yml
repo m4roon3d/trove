@@ -4,14 +4,20 @@ name: Database upgrade test
 # and checks the card is still there, the database moved to the new version and
 # the app did not crash.
 on:
+  # Runs whenever the database code changes, building the new APK from that commit.
+  push:
+    paths:
+      - app/src/main/java/com/keepsakeai/app/data/local/**
+      - .github/workflows/db-upgrade-test.yml
+      - .github/scripts/db-upgrade-test.sh
   workflow_dispatch:
     inputs:
       old_tag:
         description: Release to start from
         default: build-128
       new_tag:
-        description: Release to upgrade to
-        required: true
+        description: Release to upgrade to (empty = build this commit)
+        default: ""
       api:
         description: Android API level
         default: "35"
@@ -26,16 +32,28 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Download both APKs
+      - uses: actions/setup-java@v5
+        if: ${{ !inputs.new_tag }}
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v5
+        if: ${{ !inputs.new_tag }}
+        with: { gradle-version: '8.9' }
+      - name: Build this commit
+        if: ${{ !inputs.new_tag }}
+        run: |
+          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.9; fi
+          chmod +x gradlew && ./gradlew --no-daemon assembleDebug -q
+          cp app/build/outputs/apk/debug/*.apk new.apk
+      - name: Download APKs
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download "${{ inputs.old_tag }}" -p '*.apk' -O old.apk
-          gh release download "${{ inputs.new_tag }}" -p '*.apk' -O new.apk
+          gh release download "${{ inputs.old_tag || 'build-128' }}" -p '*.apk' -O old.apk
+          if [ -n "${{ inputs.new_tag }}" ]; then gh release download "${{ inputs.new_tag }}" -p '*.apk' -O new.apk; fi
           ls -l *.apk
       - name: Upgrade on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api }}
+          api-level: ${{ inputs.api || '35' }}
           arch: x86_64
           target: google_apis
           ram-size: 4096M
