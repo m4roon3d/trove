@@ -464,6 +464,55 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ── Song search ──
+    /** "idle", "searching", or "none:<message>" when nothing fit. */
+    val songState = MutableStateFlow("idle")
+    val songResults = MutableStateFlow<List<com.keepsakeai.app.songs.Song>>(emptyList())
+    /** How the current results were found, for the saved card: "by description", "by listening", "by humming". */
+    private var songVia = "by description"
+
+    fun findSongByWords(text: String) {
+        if (text.isBlank()) return
+        if (app.apiKeyStore.geminiKey.isBlank()) { songState.value = "none:Add your Gemini key in Settings to search for songs."; return }
+        viewModelScope.launch {
+            songState.value = "searching"; songResults.value = emptyList(); songVia = "by description"
+            val songs = com.keepsakeai.app.songs.SongFind.parse(app.mindPilotClient.findSongByWords(text.trim()))
+            songResults.value = songs
+            com.keepsakeai.app.songs.SongStore.saveLast(app, songs)
+            songState.value = if (songs.isEmpty()) "none:Nothing fitted. Try a few more words, the film, or the singer." else "idle"
+        }
+    }
+
+    fun identifySongClip(file: java.io.File, humming: Boolean) {
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() }
+            withContext(Dispatchers.IO) { file.delete() }
+            if (bytes == null || bytes.size < 4000) { songState.value = "none:That was too short to hear anything."; return@launch }
+            if (app.apiKeyStore.geminiKey.isBlank()) { songState.value = "none:Add your Gemini key in Settings to search for songs."; return@launch }
+            songState.value = "searching"; songResults.value = emptyList(); songVia = if (humming) "by humming" else "by listening"
+            val songs = withContext(Dispatchers.IO) { com.keepsakeai.app.songs.Songs.identify(app, bytes, humming) }
+            songResults.value = songs
+            com.keepsakeai.app.songs.SongStore.saveLast(app, songs)
+            songState.value = if (songs.isEmpty()) "none:Couldn't place it. Get closer to the speaker, or describe it in words." else "idle"
+        }
+    }
+
+    /** Guesses from the last background listen, when its notification opened the song screen. */
+    fun loadLastSongs() {
+        val at = com.keepsakeai.app.songs.SongStore.lastAt(app)
+        if (System.currentTimeMillis() - at < 30 * 60_000L && songResults.value.isEmpty()) {
+            songResults.value = com.keepsakeai.app.songs.SongStore.last(app); songVia = "by listening"
+        }
+    }
+
+    fun saveSong(song: com.keepsakeai.app.songs.Song) {
+        viewModelScope.launch {
+            val id = com.keepsakeai.app.songs.Songs.save(app, song, songVia)
+            statusMessage.value = "Saved to listen"
+            openMemory(id)
+        }
+    }
+
     fun resetJournal() {
         journalState.value = "idle"
         journalTranscript.value = null

@@ -131,6 +131,7 @@ fun MindPilotScreen(
                 leading = { LogoMark(size = 46.dp, glyph = MarkGlyph.ORBIT) }
             ) {
                 GlassButton("open", onClick = { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_INTENTS })
+                GlassButton("song", onClick = { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_SONGS })
                 GlassButton(
                     "new",
                     onClick = { query = ""; viewModel.pilotResponses.value = emptyList(); viewModel.pilotFocus.value = null },

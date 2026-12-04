@@ -292,6 +292,7 @@ class MainActivity : FragmentActivity() {
                                 OVERLAY_JOURNAL -> VoiceJournalScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 OVERLAY_BUCKET -> com.keepsakeai.app.ui.screens.BucketScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 OVERLAY_INTENTS -> com.keepsakeai.app.ui.screens.IntentsScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
+                                OVERLAY_SONGS -> com.keepsakeai.app.ui.screens.SongScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 else -> if (shownOverlay?.startsWith("trip:") == true) {
                                     com.keepsakeai.app.ui.screens.TripScreen(
                                         viewModel, shownOverlay?.removePrefix("trip:")?.toLongOrNull() ?: 0L,
@@ -429,6 +430,7 @@ class MainActivity : FragmentActivity() {
         const val OVERLAY_NEAR = "near"
         const val OVERLAY_BUCKET = "bucket"
         const val OVERLAY_INTENTS = "intents"
+        const val OVERLAY_SONGS = "songs"
         const val TAB_HOME = 0
         const val TAB_SNAPSAKE = 1
         const val TAB_PILOT = 2
