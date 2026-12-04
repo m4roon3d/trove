@@ -114,7 +114,7 @@ fun PrivacyCard(viewModel: MindSpaceViewModel?) {
         HorizontalDivider(color = c.divider)
         Spacer(Modifier.height(Gap.m))
         Text(
-            "Encrypted backup of memories, payments, facts, budgets and reminders (not your API keys or photos). Choose Google Drive in the save screen to keep it in the cloud.",
+            "Encrypted backup of your cards, payments, facts, intents, bucket list, trips and settings (not your API keys, mail passwords or photos). Choose Google Drive in the save screen to keep it in the cloud.",
             fontSize = Ts.meta, color = c.muted
         )
         Spacer(Modifier.height(Gap.m))

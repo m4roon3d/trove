@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: Google's own backup and phone-to-phone transfer.
+     The keys file is tied to this phone's Keystore; restored elsewhere it can't be
+     opened and the app would crash, so it never leaves. The user re-enters keys. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="keepsake_ai_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="sharedpref" path="crash_reporter.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="keepsake_ai_secure_prefs.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="sharedpref" path="crash_reporter.xml" />
+    </device-transfer>
+</data-extraction-rules>
