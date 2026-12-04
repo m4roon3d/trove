@@ -156,6 +156,10 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 **Steps**: 2-5 short numbered steps (app or website), with a direct link [Cancel page](url) to the account or
                 cancellation page if there is one. **Good to know**: one line on refunds or when access ends.
             """
+            "packing" -> """
+                List 12 short things to pack for a trip to $subject${`when`?.let { " in $it" } ?: ""}, thinking of its weather then and
+                what people do there. One item per line, 2 to 6 words each, no headings, numbering or extra text.
+            """
             "address" -> """
                 What is the full street address of "$subject"${near?.let { " in or near $it" } ?: ""}? Use Google Search.
                 Reply with ONLY the address on one line (building, street, area, city, PIN), or NONE if you can't find this exact place.
@@ -165,7 +169,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 Reply ONLY with JSON: [{"name": "...", "area": "neighbourhood, city"}]. No other text.
             """
             else -> return@withContext null
-        }.trimIndent() + if (type != "nearby" && type != "address") "\nNo preamble. Don't invent links or prices; leave a part out if you found nothing." else ""
+        }.trimIndent() + if (type != "nearby" && type != "address" && type != "packing") "\nNo preamble. Don't invent links or prices; leave a part out if you found nothing." else ""
         val r = callGemini(key, task, grounded = true, feature = "help with $type")
         if (r.isError || r.content.isBlank()) null else r.content.trim()
     }

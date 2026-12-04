@@ -138,6 +138,33 @@ fun MindPilotScreen(
             }
         }
 
+        // New for you: what trove noticed (a place nearby, a release, today's trip plan). Looking clears the sparkle.
+        item {
+            val news = remember { com.keepsakeai.app.delight.NewForYou.all(context) }
+            LaunchedEffect(Unit) { com.keepsakeai.app.delight.NewForYou.markSeen(context) }
+            if (news.isNotEmpty()) {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("New for you", fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f))
+                        Text(
+                            "clear", fontSize = Ts.meta, color = c.muted,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { com.keepsakeai.app.delight.NewForYou.clear(context) }.padding(Gap.xs)
+                        )
+                    }
+                    news.take(5).forEach { n ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = n.memoryId != null) { n.memoryId?.let { viewModel.openMemory(it) } }
+                                .padding(vertical = Gap.s)
+                        ) {
+                            Text(n.title, fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text)
+                            if (n.text.isNotBlank()) Text(n.text, fontSize = Ts.meta, color = c.muted)
+                        }
+                    }
+                }
+            }
+        }
+
         // Location chip / prompt
         item {
             if (hasLocation) {

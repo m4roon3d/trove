@@ -291,7 +291,12 @@ class MainActivity : FragmentActivity() {
                                 OVERLAY_NEAR -> com.keepsakeai.app.ui.screens.NearHereScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 OVERLAY_JOURNAL -> VoiceJournalScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
                                 OVERLAY_BUCKET -> com.keepsakeai.app.ui.screens.BucketScreen(viewModel, onClose = { viewModel.overlay.value = null }, modifier = m)
-                                else -> viewModel.overlay.value = null
+                                else -> if (shownOverlay?.startsWith("trip:") == true) {
+                                    com.keepsakeai.app.ui.screens.TripScreen(
+                                        viewModel, shownOverlay?.removePrefix("trip:")?.toLongOrNull() ?: 0L,
+                                        onClose = { viewModel.overlay.value = null }, modifier = m
+                                    )
+                                } else viewModel.overlay.value = null
                             }
                         }
                     }

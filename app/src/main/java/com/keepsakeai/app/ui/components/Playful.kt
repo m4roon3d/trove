@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -224,6 +225,144 @@ fun BucketProgressCard(all: List<MemoryEntity>, modifier: Modifier = Modifier, o
         val frac = if (arcade) Xp.intoLevel(pts) else done.toFloat() / onList.size
         Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(c.divider)) {
             Box(Modifier.fillMaxWidth(frac.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(50)).background(if (arcade) Flow.Indigo else Flow.Sky))
+        }
+    }
+}
+
+// ── Festival touches: a few days of something special, then back to normal ──
+
+/** Draws the current festival's touch over the backdrop. Off in Settings, or when nothing's on. */
+@Composable
+fun FestivalFx(modifier: Modifier = Modifier) {
+    if (!ThemeStore.festive) return
+    val f = remember { com.keepsakeai.app.delight.Festivals.today() } ?: return
+    val c = LocalFlow.current
+    val t = rememberInfiniteTransition(label = "festival")
+    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "phase")
+    val bits = remember { scatter(40, 23) }
+    Canvas(modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        fun twinkle(s: Float) = 0.35f + 0.65f * abs(sin(2 * PI * (phase * 2 + s)).toFloat())
+        fun lightString(colours: List<Color>, top: Float, count: Int) {
+            val sag = 16.dp.toPx()
+            val wire = Path().apply { moveTo(0f, top); quadraticTo(w / 2, top + sag * 2, w, top) }
+            drawPath(wire, Color(0x44000000), style = Stroke(1.dp.toPx()))
+            repeat(count) { i ->
+                val x = (i + 0.5f) * w / count
+                val y = top + sag * (1f - ((2 * x / w) - 1f).let { it * it })
+                val col = colours[i % colours.size]
+                drawCircle(col.copy(alpha = 0.25f * twinkle(i / 7f)), 7.dp.toPx(), Offset(x, y + 4.dp.toPx()))
+                drawCircle(col.copy(alpha = twinkle(i / 7f)), 3.dp.toPx(), Offset(x, y + 4.dp.toPx()))
+            }
+        }
+        when (f.kind) {
+            com.keepsakeai.app.delight.Festivals.Kind.DIWALI -> {
+                lightString(listOf(Color(0xFFFFC94D), Color(0xFFFF8A3D), Color(0xFFFFE08A)), 28.dp.toPx(), 14)
+                // A row of diyas along the bottom, flames flickering.
+                val n = 6
+                repeat(n) { i ->
+                    val x = (i + 0.5f) * w / n
+                    val y = h - 120.dp.toPx()
+                    drawOval(Color(0xFFB5651D).copy(alpha = 0.8f), Offset(x - 12.dp.toPx(), y), Size(24.dp.toPx(), 9.dp.toPx()))
+                    val flicker = 0.8f + 0.2f * twinkle(i / 5f)
+                    drawOval(Color(0xFFFFB238).copy(alpha = 0.9f), Offset(x - 3.dp.toPx(), y - 11.dp.toPx() * flicker), Size(6.dp.toPx(), 11.dp.toPx() * flicker))
+                    drawCircle(Color(0xFFFFD27A).copy(alpha = 0.18f * flicker), 18.dp.toPx(), Offset(x, y - 4.dp.toPx()))
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.CHRISTMAS -> {
+                lightString(listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFFFFC107), Color(0xFF1E88E5)), 28.dp.toPx(), 16)
+                val snow = if (c.dark) Color.White else Color(0xFF9FB4C7)
+                bits.forEach { (x, y, s) ->
+                    val p = (y + phase * (0.4f + s * 0.4f)) % 1f
+                    drawCircle(snow.copy(alpha = 0.6f), (1.5f + s * 2f).dp.toPx(), Offset(w * x + sin(2 * PI * (p + s)).toFloat() * 10.dp.toPx(), h * p))
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.NEW_YEAR -> {
+                // Fireworks: bursts that open and fade, one after another.
+                listOf(Triple(0.25f, 0.16f, 0f), Triple(0.72f, 0.12f, 0.33f), Triple(0.5f, 0.24f, 0.66f)).forEachIndexed { i, (bx, by, off) ->
+                    val p = (phase * 2 + off) % 1f
+                    val col = listOf(Color(0xFFFF5FA2), Color(0xFFFFD84D), Color(0xFF5FE3D0))[i]
+                    val r = 60.dp.toPx() * p
+                    repeat(12) { k ->
+                        val a = 2 * PI * k / 12
+                        val o = Offset(w * bx, h * by)
+                        drawLine(col.copy(alpha = (1f - p) * 0.9f), o + Offset((kotlin.math.cos(a) * r * 0.6f).toFloat(), (sin(a) * r * 0.6f).toFloat()),
+                            o + Offset((kotlin.math.cos(a) * r).toFloat(), (sin(a) * r).toFloat()), 2.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.SANKRANTI -> {
+                // Kites bobbing in the breeze.
+                listOf(Triple(0.2f, 0.14f, Color(0xFFE2513B)), Triple(0.78f, 0.1f, Color(0xFF1A9E8F)), Triple(0.58f, 0.22f, Color(0xFFF2A516))).forEachIndexed { i, (kx, ky, col) ->
+                    val bob = sin(2 * PI * (phase + i * 0.3f)).toFloat() * 8.dp.toPx()
+                    val cx = w * kx
+                    val cy = h * ky + bob
+                    val s = 16.dp.toPx()
+                    val kite = Path().apply { moveTo(cx, cy - s); lineTo(cx + s * 0.75f, cy); lineTo(cx, cy + s); lineTo(cx - s * 0.75f, cy); close() }
+                    drawPath(kite, col.copy(alpha = 0.85f))
+                    val tail = Path().apply { moveTo(cx, cy + s); quadraticTo(cx + 10.dp.toPx(), cy + s * 2, cx - 4.dp.toPx(), cy + s * 3) }
+                    drawPath(tail, col.copy(alpha = 0.6f), style = Stroke(1.5.dp.toPx()))
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.HOLI -> {
+                val cols = listOf(Color(0xFFFF5FA2), Color(0xFFFFD84D), Color(0xFF4CAF50), Color(0xFF7C4DFF), Color(0xFF29B6F6))
+                bits.forEachIndexed { i, (x, y, s) ->
+                    val drift = (y + phase * 0.15f) % 1f
+                    drawCircle(cols[i % cols.size].copy(alpha = 0.10f + 0.08f * s), (14f + s * 26f).dp.toPx(), Offset(w * x, h * drift))
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.GANESHA -> {
+                // A marigold garland (toran) across the top.
+                val n = 22
+                val top = 26.dp.toPx()
+                repeat(n) { i ->
+                    val x = (i + 0.5f) * w / n
+                    val y = top + 14.dp.toPx() * (1f - ((2 * x / w) - 1f).let { it * it })
+                    drawCircle(if (i % 2 == 0) Color(0xFFFF9800) else Color(0xFFFFC107), 6.dp.toPx(), Offset(x, y))
+                    if (i % 4 == 0) drawCircle(Color(0xFF66BB6A), 4.dp.toPx(), Offset(x, y + 10.dp.toPx()))
+                }
+            }
+            com.keepsakeai.app.delight.Festivals.Kind.MONSOON -> {
+                if (ThemeStore.palette.backdrop == Backdrop.RAIN) return@Canvas // the Monsoon theme already rains
+                val tint = (if (c.dark) Color.White else Flow.Sky).copy(alpha = 0.12f)
+                bits.forEach { (x, y, s) ->
+                    val p = (y + phase * 3 * (0.7f + s * 0.6f)) % 1f
+                    val top = Offset(w * x, h * p)
+                    drawLine(tint, top, top + Offset(-3.dp.toPx(), 12.dp.toPx()), 1.2.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        }
+    }
+}
+
+/** "Happy Diwali" on Home while a festival is on. */
+@Composable
+fun FestivalGreeting(modifier: Modifier = Modifier) {
+    if (!ThemeStore.festive) return
+    val f = remember { com.keepsakeai.app.delight.Festivals.today() } ?: return
+    if (f.greeting.isBlank()) return
+    val c = LocalFlow.current
+    Text(f.greeting, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text, modifier = modifier)
+}
+
+// ── The Pilot button sparkles while something new is waiting ──
+
+@Composable
+fun PilotSparkle(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "sparkle")
+    val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "spin")
+    Canvas(modifier.size(size * 1.5f)) {
+        val centre = Offset(this.size.width / 2, this.size.height / 2)
+        val r = size.toPx() * 0.62f
+        repeat(4) { i ->
+            val a = 2 * PI * (phase + i / 4f)
+            val tw = abs(sin(2 * PI * (phase * 2 + i / 4f)).toFloat())
+            val p = centre + Offset((kotlin.math.cos(a) * r).toFloat(), (sin(a) * r).toFloat())
+            val s = (2.5f + 3.5f * tw).dp.toPx()
+            val col = if (i % 2 == 0) Color(0xFFFFE08A) else Color.White
+            drawLine(col.copy(alpha = tw), p - Offset(s, 0f), p + Offset(s, 0f), 1.6.dp.toPx(), StrokeCap.Round)
+            drawLine(col.copy(alpha = tw), p - Offset(0f, s), p + Offset(0f, s), 1.6.dp.toPx(), StrokeCap.Round)
         }
     }
 }
