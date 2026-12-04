@@ -80,6 +80,7 @@ fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
             },
     ) {
         BackdropFx(Modifier.matchParentSize())
+        FestivalFx(Modifier.matchParentSize())
         content()
     }
 }
@@ -267,6 +268,8 @@ fun AuroraOrb(
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(modifier = modifier.springPress(interaction), contentAlignment = Alignment.Center) {
+        // Something new is waiting in Pilot: a little sparkle around the button.
+        if (com.keepsakeai.app.delight.NewForYou.unseen > 0) PilotSparkle(size, Modifier.align(Alignment.Center))
         if (com.keepsakeai.app.ui.theme.ThemeStore.palette.steam) {
             ChaiSteam(Modifier.align(Alignment.TopCenter).offset(y = -(size * 0.55f)).size(size * 0.7f, size * 0.6f))
         }

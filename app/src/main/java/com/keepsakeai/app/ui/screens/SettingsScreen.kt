@@ -228,6 +228,23 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: com.keepsakeai.app.
                     fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(start = Gap.xxs)
                 )
             }
+            Spacer(Modifier.height(Gap.m))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Festival touches", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
+                    val f = com.keepsakeai.app.delight.Festivals.today()
+                    val n = com.keepsakeai.app.delight.Festivals.next()
+                    Text(
+                        when {
+                            f != null && f.kind != com.keepsakeai.app.delight.Festivals.Kind.MONSOON -> "${f.name} is on now"
+                            n != null -> "Diwali lights, Christmas snow, Holi colours… Next: ${n.name}, ${n.from.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))}"
+                            else -> "Diwali lights, Christmas snow, Holi colours and more, for a few days each"
+                        },
+                        fontSize = Ts.meta, color = c.muted
+                    )
+                }
+                androidx.compose.material3.Switch(checked = ThemeStore.festive, onCheckedChange = { ThemeStore.setFestive(context, it) })
+            }
         }
 
         // ── AI keys: one slim row each, tap to edit ────────────────
