@@ -62,7 +62,8 @@ object IntentMatch {
         val have = tokens(email)
         // Most of the subject's words, and at least one distinctive one.
         val hit = want intersect have
-        return hit.any { it.length >= 4 } && hit.size * 2 >= want.size
+        // Short subjects ("file ITR") can rest on one short word, since the cue already says what kind of email it is.
+        return (hit.any { it.length >= 4 } || want.size <= 2) && hit.isNotEmpty() && hit.size * 2 >= want.size
     }
 
     /** A credit of this size is the money you were waiting for (within ₹1, or within 2% for larger sums). */
@@ -98,7 +99,16 @@ object IntentMatch {
     fun monthStart(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
         java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
 
-    fun rupees(v: Double) = "₹" + java.text.NumberFormat.getIntegerInstance(Locale("en", "IN")).format(Math.round(v))
+    /** ₹2,00,000: Indian grouping, the same on every phone. */
+    fun rupees(v: Double): String {
+        val n = Math.round(v)
+        val digits = kotlin.math.abs(n).toString()
+        val grouped = if (digits.length <= 3) digits else {
+            val head = digits.dropLast(3)
+            head.reversed().chunked(2).joinToString(",").reversed() + "," + digits.takeLast(3)
+        }
+        return (if (n < 0) "-₹" else "₹") + grouped
+    }
 
     /** "2 of 3 this week", "₹40,000 of ₹2,00,000", "₹5,200 of ₹8,000 this month". */
     fun progressText(kind: String, done: Double, target: Double?): String? = when (IntentKinds.of(kind)?.progress) {

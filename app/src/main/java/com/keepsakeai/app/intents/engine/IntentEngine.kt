@@ -28,7 +28,7 @@ object IntentEngine {
     private val lock = Mutex()
     private val bucketKinds = setOf("watch", "read", "try_place")
 
-    private fun rupees(v: Double) = "₹" + NumberFormat.getIntegerInstance(Locale("en", "IN")).format(Math.round(v))
+    private fun rupees(v: Double) = IntentMatch.rupees(v)
 
     private suspend fun log(app: MindSpaceApp, id: Long, type: String, note: String = "") =
         app.database.dao().insertIntentEvent(IntentEventEntity(intentId = id, type = type, note = note))
