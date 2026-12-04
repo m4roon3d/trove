@@ -33,6 +33,11 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log
 
+      - name: Room schema (for checking database upgrade steps)
+        if: always()
+        run: |
+          for f in app/schemas/*/*.json; do echo "== $f"; python3 -c "import json,sys; d=json.load(open(sys.argv[1]))['database']; print('version', d['version']); [print(e['createSql'].replace('\${TABLE_NAME}', e['tableName'])) or [print(i['createSql'].replace('\${TABLE_NAME}', e['tableName'])) for i in e.get('indices', [])] for e in d['entities'] if e['tableName'].startswith('intent')]" "$f"; done || true
+
       - name: Report build errors
         if: failure()
         run: |

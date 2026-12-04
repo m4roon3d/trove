@@ -56,6 +56,18 @@ class Converters {
         runCatching { CaptureSource.valueOf(value) }.getOrDefault(CaptureSource.TEXT_NOTE)
 }
 
+/** 10 → 11: the intents engine's tables. SQL copied from Room's exported schema (app/schemas/…/11.json). */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `intents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `dedupeKey` TEXT NOT NULL, `kind` TEXT NOT NULL, `subject` TEXT NOT NULL, `memoryId` INTEGER, `person` TEXT, `place` TEXT, `lat` REAL, `lng` REAL, `dueAt` INTEGER, `amount` REAL, `status` TEXT NOT NULL, `snoozeUntil` INTEGER, `source` TEXT NOT NULL, `paramsJson` TEXT NOT NULL, `suggestion` TEXT, `evidence` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `closedAt` INTEGER, `lastNudgedAt` INTEGER)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_intents_dedupeKey` ON `intents` (`dedupeKey`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_intents_status` ON `intents` (`status`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_intents_memoryId` ON `intents` (`memoryId`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `intent_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `intentId` INTEGER NOT NULL, `type` TEXT NOT NULL, `note` TEXT NOT NULL, `at` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_intent_events_intentId` ON `intent_events` (`intentId`)")
+    }
+}
+
 @Database(
     entities = [
         MemoryEntity::class,
@@ -64,10 +76,12 @@ class Converters {
         DigestSuggestionEntity::class,
         AiCallAuditEntity::class,
         PersonalFactEntity::class,
-        ObservedCreditEntity::class
+        ObservedCreditEntity::class,
+        IntentEntity::class,
+        IntentEventEntity::class,
     ],
-    version = 10,
-    exportSchema = false
+    version = 11,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class MindSpaceDatabase : RoomDatabase() {
@@ -84,8 +98,11 @@ abstract class MindSpaceDatabase : RoomDatabase() {
                     MindSpaceDatabase::class.java,
                     "keepsake_ai.db"
                 )
-                    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                    // Never wipe your data on upgrade: a missing or wrong step should fail loudly (the crash reporter
+                    // shows it) rather than delete every memory. Only very old versions with no upgrade path are reset.
+                    .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5)
+                    .fallbackToDestructiveMigrationOnDowngrade()
                     .build()
                 INSTANCE = instance
                 instance

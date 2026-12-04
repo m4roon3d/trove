@@ -58,12 +58,15 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                   {"type": "place_task", "subject": short task like "buy batteries", "place": where, as said, e.g. "a mall", "a pharmacy", "Phoenix Marketcity"} for things to do when at or near a kind of place or a named place;
                   {"type": "try_place", "subject": the place's name, "place": area or city if said, "person": who to go with, if said, "kind": one of "food", "cafe", "bar", "theatre", "music", "comedy", "museum", "outdoors", "shopping", "activity", "wellness", "temple"} for a named place to try or visit some day: restaurants, cafés, bakeries, bars, pubs, breweries, theatres, cinemas, gig and comedy venues, museums, galleries, parks, lakes, viewpoints, temples, bookstores, markets, shops, bowling, go-karting, gaming cafés, escape rooms, pottery or art classes, spas, salons, gyms and studios;
                   {"type": "trip", "subject": destination, "place": when, e.g. "January", or null} for a trip being planned;
-                  {"type": "cancel", "subject": the service or subscription} for something to cancel.
+                  {"type": "cancel", "subject": the service or subscription} for something to cancel;
+                  {{MOREKINDS}}.
+                  Dates as ISO (today is {{TODAY}}).
                   Empty array if none. Don't repeat a plain reminder or to-do here unless it is one of these types).
 
                 Captured content:
                 {{RAW}}
-            """.trimIndent().replace("{{RAW}}", rawText.take(6000)).replace("{{HINT}}", hint.orEmpty()).replace(
+            """.trimIndent().replace("{{MOREKINDS}}", com.keepsakeai.app.intents.engine.IntentKinds.promptLines())
+                .replace("{{TODAY}}", java.time.LocalDate.now().toString()).replace("{{RAW}}", rawText.take(6000)).replace("{{HINT}}", hint.orEmpty()).replace(
                 "{{PHOTO}}",
                 if (imageJpeg != null) "A photo of the capture is attached. Read ALL text in it in any language (Tamil, Hindi, Kannada, handwriting, stylised poster fonts) plus visual details, and combine it with the on-device text below, which may be incomplete or garbled. Write the title and summary in English." else ""
             )
@@ -558,13 +561,14 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                         val type = o.optString("type").trim().lowercase()
                         val subject = o.optString("subject").trim()
                         fun str(k: String) = o.optString(k).trim().takeIf { it.isNotBlank() && it != "null" }
-                        if (type !in setOf("gift", "owe", "watch", "read", "place_task", "try_place", "trip", "cancel")) null
+                        if (type !in com.keepsakeai.app.intents.engine.IntentKinds.ids || type == "todo") null
                         else if (subject.isBlank() && type != "owe") null
                         else CaptureIntent(
                             type, subject.take(100), str("person")?.take(48), str("place")?.take(80),
                             o.optDouble("amount", Double.NaN).takeIf { !it.isNaN() && it > 0 },
                             str("direction"),
-                            str("kind")?.lowercase()?.takeIf { it in com.keepsakeai.app.places.BucketList.KINDS }
+                            str("kind")?.lowercase()?.takeIf { it in com.keepsakeai.app.places.BucketList.KINDS },
+                            str("due")?.take(25)
                         )
                     }.take(4)
                 } ?: emptyList(),

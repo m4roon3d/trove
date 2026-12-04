@@ -53,6 +53,22 @@ object IntentActions {
     suspend fun apply(app: MindSpaceApp, memoryId: Long, intents: List<CaptureIntent>, near: String?, productHandled: Boolean, findWhereToBuy: suspend (String) -> Unit) {
         val now = System.currentTimeMillis()
         intents.forEach { i ->
+            // The intents engine keeps every one, whatever happens below.
+            val recorded = runCatching { com.keepsakeai.app.intents.engine.IntentEngine.record(app, memoryId, i) }.getOrNull()
+            // Kinds with a date (pay a bill, renew, book, call…) get a reminder the day before and on the day.
+            val kind = com.keepsakeai.app.intents.engine.IntentKinds.of(i.type)
+            if (recorded != null && kind?.hasDue == true) recorded.dueAt?.let { due ->
+                runCatching {
+                    val r = com.keepsakeai.app.data.preferences.KeepReminder(
+                        id = now + recorded.id, title = "${kind.label.replaceFirstChar { it.uppercase() }}: ${i.subject}".take(60),
+                        atMillis = due, kind = "task", memoryId = memoryId, status = "scheduled", hasTime = false
+                    )
+                    val store = com.keepsakeai.app.data.preferences.ReminderStore(app)
+                    store.add(r)
+                    val at = com.keepsakeai.app.worker.ReminderWorker.schedule(app, r).first()
+                    store.update(r.id) { it.copy(notifyAt = at) }
+                }
+            }
             runCatching {
                 when (i.type) {
                     "gift" -> {

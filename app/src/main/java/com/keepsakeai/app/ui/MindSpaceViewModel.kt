@@ -108,6 +108,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             dao.updateMemory(m.copy(embeddingCsv = app.vectorSearch.encodeVector(vec)))
             statusMessage.value = "Saved changes"
             refreshWidget()
+            // Ticked off, unticked or "with someone" on the card: keep the intents engine in step.
+            runCatching { com.keepsakeai.app.intents.engine.IntentEngine.reconcile(app, force = true) }
         }
     }
 
@@ -545,6 +547,39 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun captureImageUri(uri: Uri, source: CaptureSource = CaptureSource.CAMERA_SCAN) = captureMediaUris(listOf(uri), source)
 
     /** Photos and videos from the gallery or share sheet, one after another (keeps Gemini under its rate limit). */
+    // ── Intents engine ──
+    val intents: StateFlow<List<com.keepsakeai.app.data.local.IntentEntity>> = dao.observeIntents()
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    fun setIntentStatus(id: Long, status: String, note: String = "you", snoozeDays: Int? = null) {
+        viewModelScope.launch {
+            val until = snoozeDays?.let { System.currentTimeMillis() + it * 24L * 60 * 60 * 1000 }
+            com.keepsakeai.app.intents.engine.IntentEngine.setStatus(app, id, status, note, until)
+            statusMessage.value = when (status) {
+                com.keepsakeai.app.intents.engine.IntentMatch.DONE -> "Done"
+                com.keepsakeai.app.intents.engine.IntentMatch.DISMISSED -> "Dismissed"
+                com.keepsakeai.app.intents.engine.IntentMatch.SNOOZED -> "Snoozed for $snoozeDays days"
+                else -> "Reopened"
+            }
+        }
+    }
+
+    /** "Paid Toit… tick it off?": yes closes it with that evidence, no clears the question. */
+    fun answerIntentSuggestion(i: com.keepsakeai.app.data.local.IntentEntity, yes: Boolean) {
+        viewModelScope.launch {
+            if (yes) com.keepsakeai.app.intents.engine.IntentEngine.setStatus(app, i.id, com.keepsakeai.app.intents.engine.IntentMatch.DONE, i.suggestion.orEmpty())
+            else com.keepsakeai.app.intents.engine.IntentEngine.setSuggestion(app, i.id, null)
+        }
+    }
+
+    fun addIntent(kind: String, subject: String, memoryId: Long?, person: String? = null) {
+        if (subject.isBlank()) return
+        viewModelScope.launch {
+            com.keepsakeai.app.intents.engine.IntentEngine.add(app, kind, subject, memoryId, person)
+            statusMessage.value = "Added"
+        }
+    }
+
     /** Adds photos to a card (an "after" photo for something ticked off, say). */
     fun addPhotos(m: MemoryEntity, uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -655,6 +690,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     sourceMethod = "Manual"
                 )
             )
+            runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, merchant, amount, System.currentTimeMillis()) }
             refreshWidget()
         }
     }
@@ -705,7 +741,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     "- ${t.text}" + (t.due?.let { d -> " (due " + java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH).format(java.util.Date(d)) + ")" } ?: "")
                 },
                 factsContext = dao.getFacts().sortedByDescending { it.pinned }.take(25)
-                    .joinToString("\n") { "- ${it.fact}${if (it.pinned) " (important)" else ""}" },
+                    .joinToString("\n") { "- ${it.fact}${if (it.pinned) " (important)" else ""}" } +
+                    runCatching { "\n\n" + com.keepsakeai.app.intents.engine.IntentEngine.pilotContext(app) }.getOrDefault(""),
                 moneyContext = withContext(Dispatchers.Default) {
                     spendDigest(
                         expenses.value.ifEmpty { dao.observeAllExpenses().first() },
@@ -755,6 +792,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     type = item.type
                 )
             )
+            if (item.type == TxnType.EXPENSE) runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, item.merchant, item.amount, item.receivedAt) }
             if (item.type == TxnType.TRANSFER) {
                 // A transfer is bookkeeping, not something to remember: no receipt memory and no card.
                 dao.deletePendingUpi(item)

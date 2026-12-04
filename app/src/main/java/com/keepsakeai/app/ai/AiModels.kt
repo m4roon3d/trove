@@ -49,6 +49,8 @@ data class CaptureIntent(
     val direction: String? = null,
     /** For try_place: what kind of place ("bar", "theatre", "museum"...). */
     val kind: String? = null,
+    /** When it's due, as the AI wrote it ("2026-12-15"). */
+    val due: String? = null,
 )
 
 /** A purchasable thing seen in a capture: "Sony WH-1000XM5 headphones". */

@@ -1,6 +1,7 @@
 package com.keepsakeai.app.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class CaptureSource {
@@ -107,3 +108,50 @@ data class PersonalFactEntity(
     val sourceMemoryId: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+/**
+ * One thing you mean to do: watch a film, try a place, pay a bill, catch up with someone. The intents engine keeps
+ * its state here (open, snoozed, done or dismissed) whichever feature it came from.
+ */
+@Entity(
+    tableName = "intents",
+    indices = [Index(value = ["dedupeKey"], unique = true), Index(value = ["status"]), Index(value = ["memoryId"])]
+)
+data class IntentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** kind|card|subject, so the same intent isn't recorded twice. */
+    val dedupeKey: String,
+    val kind: String,
+    val subject: String,
+    val memoryId: Long? = null,
+    val person: String? = null,
+    val place: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val dueAt: Long? = null,
+    val amount: Double? = null,
+    val status: String = "open",
+    val snoozeUntil: Long? = null,
+    /** ai, manual, feature (an existing feature such as the bucket list), import. */
+    val source: String = "ai",
+    val paramsJson: String = "{}",
+    /** Evidence that it may be done, waiting for you to confirm ("Paid Toit ₹1,850 on 5 Dec"). */
+    val suggestion: String? = null,
+    /** What closed it. */
+    val evidence: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val closedAt: Long? = null,
+    val lastNudgedAt: Long? = null,
+)
+
+/** What happened to an intent over time: created, nudged, evidence seen, done, reopened. */
+@Entity(tableName = "intent_events", indices = [Index(value = ["intentId"])])
+data class IntentEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val intentId: Long,
+    val type: String,
+    val note: String = "",
+    val at: Long = System.currentTimeMillis(),
+)
+
