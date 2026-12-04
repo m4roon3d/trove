@@ -357,7 +357,7 @@ fun HomeFeedScreen(
             }
             if (near.isNotEmpty()) item(key = "near_here", span = StaggeredGridItemSpan.FullLine) {
                 GlassCard(Modifier.fillMaxWidth().animateItem(), onClick = { viewModel.overlay.value = "near" }) {
-                    Text("Near here · ${near.size} saved within ${com.keepsakeai.app.places.NearHere.RADIUS_M.toInt()} m", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
+                    Text("Near here · ${near.size} saved place${if (near.size == 1) "" else "s"} within ${com.keepsakeai.app.places.NearHere.RADIUS_M.toInt()} m", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
                     Text(near.first().memory.title, fontSize = Ts.meta, color = c.muted, maxLines = 1)
                 }
             }

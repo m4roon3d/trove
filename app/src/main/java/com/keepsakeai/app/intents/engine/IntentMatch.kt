@@ -66,6 +66,16 @@ object IntentMatch {
         return (hit.any { it.length >= 4 } || want.size <= 2) && hit.isNotEmpty() && hit.size * 2 >= want.size
     }
 
+    private val payWords = Regex("(?i)\\b(pay|paid|bill|recharge|renew|premium|emi|fees?|rent|subscription|dues?)\\b")
+
+    /**
+     * A to-do or reminder like "Pay Airtel mobile bill" that this payment settles: it reads like a payment, names the
+     * merchant, and the payment isn't weeks before it was due (last month's bill doesn't tick off this month's).
+     */
+    fun settlesByPayment(text: String, due: Long?, merchant: String, paidAt: Long): Boolean =
+        payWords.containsMatchIn(text) && paymentMatches(text, merchant) &&
+            (due == null || paidAt >= due - 20L * 24 * 60 * 60 * 1000)
+
     /** A credit of this size is the money you were waiting for (within ₹1, or within 2% for larger sums). */
     fun creditMatches(expected: Double?, got: Double): Boolean {
         if (expected == null || expected <= 0) return false

@@ -97,4 +97,10 @@ class UpiMessageParserTest {
         assertEquals("432600011122", p.utrRef)
         assertEquals("Food", p.category)
     }
+
+    @Test
+    fun preDebitNoticesAreNotPayments() {
+        assertNull(UpiMessageParser.parse("ICICI Bank", "Upcoming Autopay payment to Bharti Airtel Limited of INR 529.82 on 06-Dec-26. view details"))
+        assertNull(UpiMessageParser.parse("HDFCBK", "Your AutoPay of Rs 649 for Netflix is scheduled for 08-12-2026 from A/c XX1234"))
+    }
 }
