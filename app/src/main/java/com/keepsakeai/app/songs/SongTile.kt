@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 import com.keepsakeai.app.MainActivity
@@ -30,8 +29,13 @@ class SongTileService : TileService() {
  * then gets out of the way. Without the mic permission yet, it opens trove's song screen to ask.
  */
 class SongListenActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    private var started = false
+
+    // Started in onResume, when this screen is truly in front: Android 14+ only lets the mic start then.
+    override fun onResume() {
+        super.onResume()
+        if (started) return
+        started = true
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             runCatching { SongListenService.start(this) }
         } else {
