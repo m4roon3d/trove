@@ -68,3 +68,80 @@ class IntentEngineTest {
         assertTrue(IntentMatch.isOpen(i, now = 1500))
     }
 }
+
+class MoreIntentKindsTest {
+    private val z = ZoneId.of("Asia/Kolkata")
+    private fun at(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atTime(9, 0).atZone(z).toInstant().toEpochMilli()
+
+    @Test fun everyNewKindIsRegistered() {
+        listOf("habit", "course", "goal", "invest", "fd", "claim", "collect", "tax", "budget", "sub_review", "service", "appointment",
+            "refill", "care", "expiry", "warranty", "document", "birthday", "thank", "reply", "visit", "lend", "borrow", "photograph", "festival")
+            .forEach { assertNotNull(it, IntentKinds.of(it)) }
+        assertEquals(46, IntentKinds.all.size)
+        assertTrue(IntentKinds.isOngoing("habit") && IntentKinds.isOngoing("goal") && IntentKinds.isOngoing("budget"))
+        assertFalse(IntentKinds.isOngoing("watch"))
+    }
+
+    @Test fun repeatsKeepTheCalendarDay() {
+        assertEquals(at(2027, 3, 12), IntentMatch.nextDue(at(2026, 3, 12), 365, z))
+        assertEquals(at(2027, 1, 31), IntentMatch.nextDue(at(2026, 12, 31), 30, z))
+        assertEquals(at(2027, 6, 2), IntentMatch.nextDue(at(2026, 12, 4), 180, z))
+        val i = IntentEntity(dedupeKey = "birthday|3|amma", kind = "birthday", subject = "birthday", person = "Amma")
+        assertEquals("birthday|3|amma#2027-03-12", IntentMatch.repeatKey(i, at(2027, 3, 12), z))
+        assertEquals("birthday|3|amma#2028-03-12", IntentMatch.repeatKey(i.copy(dedupeKey = "birthday|3|amma#2027-03-12"), at(2028, 3, 12), z))
+        assertEquals(365, IntentMatch.every(i))
+        assertEquals(30, IntentMatch.every(IntentEntity(dedupeKey = "k", kind = "invest", subject = "SIP", paramsJson = "{\"every\":30}")))
+        assertNull(IntentMatch.every(IntentEntity(dedupeKey = "k", kind = "invest", subject = "PPF")))
+    }
+
+    @Test fun creditsMatchTheAmountWaitedFor() {
+        assertTrue(IntentMatch.creditMatches(25000.0, 25000.0))
+        assertTrue(IntentMatch.creditMatches(1999.0, 1999.5))
+        assertTrue(IntentMatch.creditMatches(50000.0, 49500.0)) // 1% off, e.g. a deduction
+        assertFalse(IntentMatch.creditMatches(25000.0, 2500.0))
+        assertFalse(IntentMatch.creditMatches(null, 500.0))
+    }
+
+    @Test fun subscriptionsAreSteadySmallMonthlyPayments() {
+        val now = at(2026, 12, 4)
+        val pays = listOf(
+            IntentMatch.Payment("NETFLIX.COM", 649.0, at(2026, 9, 5)), IntentMatch.Payment("NETFLIX.COM", 649.0, at(2026, 10, 5)),
+            IntentMatch.Payment("NETFLIX.COM", 649.0, at(2026, 11, 5)),
+            IntentMatch.Payment("Swiggy", 420.0, at(2026, 9, 3)), IntentMatch.Payment("Swiggy", 180.0, at(2026, 10, 9)),
+            IntentMatch.Payment("Swiggy", 760.0, at(2026, 11, 20)), // varies: not a subscription
+            IntentMatch.Payment("Spotify", 119.0, at(2026, 11, 1)), IntentMatch.Payment("Spotify", 119.0, at(2026, 11, 28)), // two months only
+            IntentMatch.Payment("Landlord", 25000.0, at(2026, 9, 1)), IntentMatch.Payment("Landlord", 25000.0, at(2026, 10, 1)),
+            IntentMatch.Payment("Landlord", 25000.0, at(2026, 11, 1)), // too big to be a subscription
+        )
+        assertEquals(mapOf("NETFLIX.COM" to 649.0), IntentMatch.subscriptions(pays, now, z))
+    }
+
+    @Test fun progressReads() {
+        assertEquals("2 of 3 this week", IntentMatch.progressText("habit", 2.0, 3.0))
+        assertEquals("₹40,000 of ₹2,00,000", IntentMatch.progressText("goal", 40000.0, 200000.0))
+        assertEquals("₹5,200 of ₹8,000 this month", IntentMatch.progressText("budget", 5200.0, 8000.0))
+        assertNull(IntentMatch.progressText("watch", 1.0, null))
+        val h = IntentMatch.withParam(IntentEntity(dedupeKey = "h", kind = "habit", subject = "run"), "progress", "2 of 3 this week")
+        assertEquals("habit · 2 of 3 this week", IntentMatch.chip(h, z))
+    }
+
+    @Test fun chipsForPeople() {
+        assertEquals("birthday · Amma's", IntentMatch.chip(IntentEntity(dedupeKey = "b", kind = "birthday", subject = "birthday", person = "Amma"), z))
+        assertEquals("borrowed · from Arun", IntentMatch.chip(IntentEntity(dedupeKey = "b", kind = "borrow", subject = "tripod", person = "Arun"), z))
+    }
+
+    @Test fun emailsForTheNewKinds() {
+        assertTrue(IntentMatch.emailMatches("course", "Coursera Data Engineering", "Congratulations! You completed Data Engineering on Coursera"))
+        assertTrue(IntentMatch.emailMatches("tax", "file ITR", "ITR-1 acknowledgement for AY 2027-28: your ITR has been e-verified"))
+        assertTrue(IntentMatch.emailMatches("claim", "health insurance claim Star Health", "Your Star Health claim has been approved and settled"))
+        assertFalse(IntentMatch.emailMatches("claim", "health insurance claim Star Health", "Star Health: renew your policy today"))
+    }
+
+    @Test fun festivalsByName() {
+        val d = LocalDate.of(2026, 12, 4)
+        assertEquals(LocalDate.of(2027, 1, 13), com.keepsakeai.app.delight.Festivals.nextNamed("Pongal at home", d)?.from)
+        assertEquals(LocalDate.of(2027, 10, 26), com.keepsakeai.app.delight.Festivals.nextNamed("Diwali shopping", d)?.from)
+        assertEquals(LocalDate.of(2026, 12, 20), com.keepsakeai.app.delight.Festivals.nextNamed("Christmas tree", d)?.from)
+        assertNull(com.keepsakeai.app.delight.Festivals.nextNamed("weekend plans", d))
+    }
+}

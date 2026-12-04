@@ -51,6 +51,12 @@ data class CaptureIntent(
     val kind: String? = null,
     /** When it's due, as the AI wrote it ("2026-12-15"). */
     val due: String? = null,
+    /** Comes round again every this many days (a monthly SIP, a six-monthly service). */
+    val every: Int? = null,
+    /** Times a week for a habit; rupees for a goal or a monthly budget. */
+    val target: Double? = null,
+    /** Spending category for a budget. */
+    val category: String? = null,
 )
 
 /** A purchasable thing seen in a capture: "Sony WH-1000XM5 headphones". */

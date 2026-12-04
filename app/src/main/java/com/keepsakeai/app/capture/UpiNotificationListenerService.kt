@@ -51,7 +51,11 @@ class UpiNotificationListenerService : NotificationListenerService() {
         if (parsed == null) {
             // A credit is never saved, but it can reveal that a debit was a transfer between own accounts.
             val credit = UpiMessageParser.parseCredit(title, text) ?: return
-            scope.launch { FinanceGuard(app.database.dao(), MoneyPrefs(app)).noteCredit(credit, System.currentTimeMillis()) }
+            scope.launch {
+                val at = System.currentTimeMillis()
+                FinanceGuard(app.database.dao(), MoneyPrefs(app)).noteCredit(credit, at)
+                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCredit(app, credit.amount, at) }
+            }
             return
         }
 

@@ -60,7 +60,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                   {"type": "trip", "subject": destination, "place": when, e.g. "January", or null} for a trip being planned;
                   {"type": "cancel", "subject": the service or subscription} for something to cancel;
                   {{MOREKINDS}}.
-                  Dates as ISO (today is {{TODAY}}).
+                  Dates as ISO (today is {{TODAY}}). Optional on any of them: "every" (days between repeats) and "target" (a number), only when stated.
                   Empty array if none. Don't repeat a plain reminder or to-do here unless it is one of these types).
 
                 Captured content:
@@ -568,7 +568,11 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                             o.optDouble("amount", Double.NaN).takeIf { !it.isNaN() && it > 0 },
                             str("direction"),
                             str("kind")?.lowercase()?.takeIf { it in com.keepsakeai.app.places.BucketList.KINDS },
-                            str("due")?.take(25)
+                            str("due")?.take(25),
+                            o.optInt("every", 0).takeIf { it in 1..3650 },
+                            o.optDouble("target", Double.NaN).takeIf { !it.isNaN() && it > 0 },
+                            str("category")?.replaceFirstChar { it.uppercase() }
+                                ?.takeIf { it in listOf("Food", "Transport", "Shopping", "Bills", "Health", "Entertainment", "Other") },
                         )
                     }.take(4)
                 } ?: emptyList(),
