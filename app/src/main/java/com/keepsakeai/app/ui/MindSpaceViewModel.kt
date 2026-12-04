@@ -499,9 +499,28 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Guesses from the last background listen, when its notification opened the song screen. */
     fun loadLastSongs() {
+        playlists.value = com.keepsakeai.app.songs.PlaylistPicks.picks(app)
         val at = com.keepsakeai.app.songs.SongStore.lastAt(app)
         if (System.currentTimeMillis() - at < 30 * 60_000L && songResults.value.isEmpty()) {
             songResults.value = com.keepsakeai.app.songs.SongStore.last(app); songVia = "by listening"
+        }
+    }
+
+    val playlists = MutableStateFlow(com.keepsakeai.app.songs.PlaylistPicks.picks(app))
+    val playlistsLoading = MutableStateFlow(false)
+
+    /** Fresh picks now (they also come once a day by themselves). */
+    fun refreshPlaylists() {
+        if (playlistsLoading.value) return
+        viewModelScope.launch {
+            playlistsLoading.value = true
+            val picks = withContext(Dispatchers.IO) { runCatching { com.keepsakeai.app.worker.PlaylistWorker.refresh(app) }.getOrNull() }
+            playlistsLoading.value = false
+            when {
+                picks == null -> statusMessage.value = "Save a couple of songs first (and add your Gemini key)"
+                picks.isEmpty() -> statusMessage.value = "No new playlists right now. Try again later"
+                else -> playlists.value = picks
+            }
         }
     }
 
