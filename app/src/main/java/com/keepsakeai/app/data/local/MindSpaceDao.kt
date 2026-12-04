@@ -282,4 +282,20 @@ interface MindSpaceDao {
 
     @Query("SELECT * FROM intent_events WHERE intentId = :id ORDER BY at")
     suspend fun intentEvents(id: Long): List<IntentEventEntity>
+
+    // ── Backup and restore of intents ──
+    @Query("SELECT * FROM intent_events")
+    suspend fun allIntentEvents(): List<IntentEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertIntents(list: List<IntentEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertIntentEvents(list: List<IntentEventEntity>)
+
+    @Query("DELETE FROM intents")
+    suspend fun deleteAllIntents()
+
+    @Query("DELETE FROM intent_events")
+    suspend fun deleteAllIntentEvents()
 }
