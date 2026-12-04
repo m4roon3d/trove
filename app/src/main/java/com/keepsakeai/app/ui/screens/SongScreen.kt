@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -205,11 +206,45 @@ private fun SongResult(viewModel: MindSpaceViewModel, s: Song, context: android.
         if (line.isNotBlank()) Text(line, fontSize = Ts.meta, color = c.soft)
         if (s.why.isNotBlank()) Text(s.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(Gap.s))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
-            Pill("save", true, { viewModel.saveSong(s) })
-            SongFind.links(s).forEach { (name, url) ->
-                Pill(name, false, { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
+        GradientButton("save to listen", onClick = { viewModel.saveSong(s) }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(Gap.s))
+        MusicLinks(SongFind.links(s))
+    }
+}
+
+/** Spotify, YouTube Music, JioSaavn, Apple Music: each with its app's own icon when it's on the phone. */
+@Composable
+fun MusicLinks(links: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+        links.forEach { (name, url) ->
+            val icon = remember(name) { appIcon(context, SongFind.APPS[name]) }
+            Row(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(c.text.copy(alpha = 0.07f))
+                    .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+                    .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(26.dp).clip(CircleShape))
+                else Box(Modifier.size(26.dp).clip(CircleShape).background(Flow.primaryGradient), contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(name, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text)
             }
         }
     }
+}
+
+/** The installed app's own launcher icon, or null if it isn't installed. */
+private fun appIcon(context: android.content.Context, pkg: String?): androidx.compose.ui.graphics.ImageBitmap? = pkg?.let {
+    runCatching {
+        val d = context.packageManager.getApplicationIcon(it)
+        val b = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(b)
+        d.setBounds(0, 0, 96, 96); d.draw(canvas)
+        b.asImageBitmap()
+    }.getOrNull()
 }
