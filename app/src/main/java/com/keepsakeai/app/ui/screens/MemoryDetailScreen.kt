@@ -346,6 +346,9 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            if (com.keepsakeai.app.travel.Trips.isTrip(m)) item {
+                GradientButton("Open trip mode", onClick = { viewModel.overlay.value = "trip:${m.id}" }, modifier = Modifier.fillMaxWidth())
+            }
             if (com.keepsakeai.app.places.BucketList.isPlace(m)) item {
                 val spot = com.keepsakeai.app.places.BucketList.spot(m)
                 val watching = com.keepsakeai.app.intents.PlaceAlerts.canWatch(context)
