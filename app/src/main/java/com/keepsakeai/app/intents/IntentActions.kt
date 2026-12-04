@@ -70,7 +70,7 @@ object IntentActions {
                     }
                     "watch", "read" -> {
                         updateMemory(app, memoryId) { it.copy(collectionName = "Watch Later") }
-                        addTags(app, memoryId, if (i.type == "watch") "to watch" else "to read")
+                        addTags(app, memoryId, *listOfNotNull(if (i.type == "watch") "to watch" else "to read", i.person?.let { "with $it" }).toTypedArray())
                         app.mindPilotClient.intentLookup(i.type, i.subject, near)?.let { answer ->
                             // A film or show that isn't out yet: keep its date for release-day reminders.
                             val (text, release) = com.keepsakeai.app.places.Releases.extract(answer)
@@ -101,7 +101,7 @@ object IntentActions {
                             m.copy(rawContent = Explorations.setLookup(raw, today(), ON_MAPS, i.subject, mapsLink(query)))
                         }
                         EntityStore(app).addMention("place", i.subject, "want to try", memoryId, now)
-                        addTags(app, memoryId, *listOfNotNull("to try", i.kind).toTypedArray())
+                        addTags(app, memoryId, *listOfNotNull("to try", i.kind, i.person?.let { "with $it" }).toTypedArray())
                         PlaceAlerts.sync(app)
                     }
                     "place_task" -> {

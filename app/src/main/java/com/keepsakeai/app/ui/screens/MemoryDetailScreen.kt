@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -390,6 +391,40 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                         com.keepsakeai.app.intents.PlaceAlerts.sync(context, afterMs = 3000)
                     },
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+            // Who it's with, and an "after" photo once it's ticked off.
+            if (com.keepsakeai.app.places.BucketList.canTickOff(m)) item {
+                val who = com.keepsakeai.app.places.Together.people(m)
+                var askWho by remember(m.id) { mutableStateOf(false) }
+                var name by remember(m.id) { mutableStateOf("") }
+                val pickAfter = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(5)
+                ) { uris -> viewModel.addPhotos(m, uris) }
+                Row(
+                    Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    who.forEach { p ->
+                        Pill("with $p ✕", true, { viewModel.updateMemory(com.keepsakeai.app.places.Together.withoutPerson(m, p)) })
+                    }
+                    Pill(if (who.isEmpty()) "do it with…" else "+ someone", false, { askWho = true })
+                    if (com.keepsakeai.app.places.BucketList.isDone(m)) Pill("add a photo from it", false, {
+                        pickAfter.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    })
+                }
+                if (askWho) AlertDialog(
+                    onDismissRequest = { askWho = false },
+                    title = { Text("Who's it with?") },
+                    text = {
+                        Column {
+                            Text("trove reminds you when your calendar shows you're seeing them.", fontSize = Ts.meta, color = c.muted)
+                            Spacer(Modifier.height(Gap.s))
+                            GlassField(name, { name = it }, "Name, e.g. Arun")
+                        }
+                    },
+                    confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { viewModel.updateMemory(com.keepsakeai.app.places.Together.withPerson(m, name)); askWho = false; name = "" }) { Text("Save") } },
+                    dismissButton = { TextButton(onClick = { askWho = false }) { Text("Cancel") } }
                 )
             }
             val wantsToBuy = Regex("(?i)\\b(looking for|want to buy|wanna buy|planning to buy|thinking of (?:buying|getting)|shopping for|buy(?:ing)? an?|compare|vs\\.?)\\b")

@@ -55,6 +55,7 @@ class DailyDigestWorker(
         runCatching { weeklyReviewNudge(app) }
         runCatching { com.keepsakeai.app.places.BucketList.weekendWatchNudge(app) }
         runCatching { com.keepsakeai.app.places.Releases.check(app) }
+        runCatching { togetherNudges(app) }
         runCatching { com.keepsakeai.app.widget.TroveWidgets.updateAll(app) }
         return Result.success()
     }
@@ -77,5 +78,21 @@ class DailyDigestWorker(
             "₹" + String.format(java.util.Locale.US, "%,.0f", w.spent) + " spent · ${w.kept} kept. ${w.insight}",
             openOverlay = "review"
         )
+    }
+
+    /** Seeing someone you have plans with in the next 16 hours: remind once per event. */
+    private suspend fun togetherNudges(app: MindSpaceApp) {
+        val now = System.currentTimeMillis()
+        val events = com.keepsakeai.app.calendar.CalendarReader.events(app, now, now + 16 * 60 * 60 * 1000L)
+        if (events.isEmpty()) return
+        val all = app.database.dao().getRecentMemories(2000)
+        val sent = app.getSharedPreferences("together", android.content.Context.MODE_PRIVATE)
+        com.keepsakeai.app.places.Together.meets(events, all).forEach { meet ->
+            val key = "e${meet.event.id}_${meet.event.begin}_${meet.person.lowercase()}"
+            if (sent.getBoolean(key, false)) return@forEach
+            val (title, text) = com.keepsakeai.app.places.Together.message(meet)
+            com.keepsakeai.app.notify.Notifier.show(app, com.keepsakeai.app.notify.Notifier.REMINDERS, key.hashCode(), title, text, openMemoryId = meet.items.first().id)
+            sent.edit().putBoolean(key, true).apply()
+        }
     }
 }
