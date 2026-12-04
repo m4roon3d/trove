@@ -41,6 +41,7 @@ class TripDayWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 val text = if (todays.isNotEmpty()) "Today: ${todays.joinToString(", ")}. Tap for directions and your bookings."
                 else "Have a lovely day. Tap for your plan and bookings."
                 Notifier.show(app, Notifier.REMINDERS, ("tripday${t.memoryId}").hashCode(), title, text, openMemoryId = t.memoryId)
+                com.keepsakeai.app.delight.NewForYou.add(app, title, text, t.memoryId)
                 Trips.markSentDay(app, t.memoryId, today)
             }
         }

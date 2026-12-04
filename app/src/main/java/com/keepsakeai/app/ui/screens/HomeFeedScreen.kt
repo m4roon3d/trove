@@ -388,6 +388,7 @@ fun HomeFeedScreen(
                     }
                 }
             }
+            if (com.keepsakeai.app.ui.theme.ThemeStore.festive && com.keepsakeai.app.delight.Festivals.today()?.greeting?.isNotBlank() == true) item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.FestivalGreeting() }
             item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.screens.TripHomeCard(viewModel) }
             item(span = StaggeredGridItemSpan.FullLine) { com.keepsakeai.app.ui.components.BucketProgressCard(allMemories) }
             item(span = StaggeredGridItemSpan.FullLine) { OnThisDayCard(allMemories, expenses, onOpen = { viewModel.openMemory(it) }) }

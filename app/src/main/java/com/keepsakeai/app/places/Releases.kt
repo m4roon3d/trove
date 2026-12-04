@@ -92,6 +92,7 @@ object Releases {
             val stage = due(r, today) ?: return@map r
             val (title, text) = message(r, stage)
             Notifier.show(app, Notifier.REMINDERS, ("release${r.memoryId}$stage").hashCode(), title, text, openMemoryId = r.memoryId)
+            com.keepsakeai.app.delight.NewForYou.add(app, title, text, r.memoryId)
             r.copy(sent = r.sent + stage + (if (stage == "day") setOf("eve") else emptySet()))
         }
         save(app, kept)

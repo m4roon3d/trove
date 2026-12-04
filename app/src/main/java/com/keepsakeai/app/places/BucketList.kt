@@ -102,6 +102,7 @@ object BucketList {
             app, Notifier.REMINDERS, ("bucket" + m.id).hashCode(),
             "You're near ${name(m)}", nudgeLine(m), openMemoryId = m.id
         )
+        com.keepsakeai.app.delight.NewForYou.add(app, "You were near ${name(m)}", nudgeLine(m), m.id)
     }
 
     /** Friday evening: one thing from the watch list. Once a week. */
@@ -118,5 +119,6 @@ object BucketList {
             app, Notifier.REMINDERS, "bucket-weekend".hashCode(),
             "Weekend watch: ${name(pick)}", "From your bucket list. Tick it off when you've seen it.", openMemoryId = pick.id
         )
+        com.keepsakeai.app.delight.NewForYou.add(app, "Weekend watch: ${name(pick)}", "From your bucket list", pick.id)
     }
 }

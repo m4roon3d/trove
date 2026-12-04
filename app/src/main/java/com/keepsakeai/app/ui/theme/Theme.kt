@@ -189,6 +189,15 @@ object ThemeStore {
         private set
     var mode by mutableStateOf(ThemeMode.AUTO)
         private set
+    /** Festival touches (Diwali lights, Christmas snow…) on the backdrop. On by default. */
+    var festive by mutableStateOf(true)
+        private set
+
+    fun setFestive(context: Context, on: Boolean) {
+        festive = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("festive", on).apply()
+    }
+
     /** Roughly where you are, for sunset and sunrise. Kept between launches. */
     var lat by mutableStateOf<Double?>(null)
         private set
@@ -201,6 +210,7 @@ object ThemeStore {
         // "Auto" used to mean "follow the phone" (stored as SYSTEM); it now means sunset to sunrise.
         val stored = p.getString("mode2", null) ?: p.getString("mode", null)?.let { if (it == "SYSTEM") "AUTO" else it }
         mode = runCatching { ThemeMode.valueOf(stored ?: "AUTO") }.getOrDefault(ThemeMode.AUTO)
+        festive = p.getBoolean("festive", true)
         if (p.contains("lat")) { lat = p.getFloat("lat", 0f).toDouble(); lng = p.getFloat("lng", 0f).toDouble() }
     }
 
