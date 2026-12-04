@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
@@ -187,6 +188,28 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Song search: listens for up to 30 s when you ask (tile or button), names the song in a notification -->
+        <service
+            android:name=".songs.SongListenService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
+            android:name=".songs.SongTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_song"
+            android:label="Identify song"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".songs.SongListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Lets the system camera app write the photo Snapsake then reads -->
         <provider
             android:name="androidx.core.content.FileProvider"

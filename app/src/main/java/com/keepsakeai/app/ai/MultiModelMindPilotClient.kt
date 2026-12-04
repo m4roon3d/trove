@@ -177,6 +177,41 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         if (r.isError || r.content.isBlank()) null else r.content.trim()
     }
 
+    private val songJson = """Reply ONLY with JSON: [{"title": "...", "artist": "singer(s), and composer for film songs", "album": "film or album",
+        "year": "YYYY", "language": "...", "why": "one short line on why it fits, without quoting more than four words of lyrics"}],
+        up to 3, most likely first. Real, released songs only; an empty array [] if nothing fits.""".trimIndent()
+
+    /** "Tamil song from the 90s, rain, something about the moon": up to three likely songs, checked with Google Search. */
+    suspend fun findSongByWords(description: String): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val prompt = """
+            Which song is this? The user remembers: "$description".
+            It may be a few remembered words (possibly misheard or transliterated from Tamil, Hindi, Kannada, Telugu or Malayalam),
+            the tune, the film, the singer, a scene or when they heard it. Use Google Search to check.
+        """.trimIndent() + "\n" + songJson
+        val r = callGemini(key, prompt, grounded = true, feature = "find a song")
+        if (r.isError) null else r.content
+    }
+
+    /** A clip of music playing nearby, or the user humming/singing: what song is it? */
+    suspend fun findSongByAudio(m4a: ByteArray, humming: Boolean): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val what = if (humming) "the user humming or singing a song from memory (tune may be rough, words may be wrong or missing)"
+            else "a song playing near the user's phone (may be noisy: a café, a car, a TV)"
+        val prompt = """
+            This audio is $what. Identify the song. Listen to the melody, rhythm, instruments, voice and language, and any words.
+            Use Google Search to confirm what you hear. Reply ONLY with JSON:
+            {"heard": "a short description of what you hear: language, voice, tempo, and up to 8 words you can make out",
+             "matches": [{"title": "...", "artist": "...", "album": "film or album", "year": "YYYY", "language": "...",
+                          "why": "one short line, without quoting more than four words of lyrics"}]}
+            Up to 3 matches, most likely first; an empty matches array if you can't tell.
+        """.trimIndent()
+        val r = callGemini(key, prompt, grounded = true, feature = "what's this song", audio = m4a)
+        if (r.isError) null else r.content
+    }
+
     suspend fun transcribeAudio(m4a: ByteArray): String? = withContext(Dispatchers.IO) {
         val key = keyStore.geminiKey
         if (key.isBlank()) return@withContext null
