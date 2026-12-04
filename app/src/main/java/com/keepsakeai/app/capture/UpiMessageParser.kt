@@ -43,7 +43,9 @@ object UpiMessageParser {
         "otp", "one time password", "verification code", "requested", "request from", "collect request",
         "will be debited", "is due", "due on", "due by", "reminder", "cashback", "offer", "win ", "loan",
         "credited to your", "has been credited", "is credited", "received from", "refund", "reversed",
-        "failed", "declined", "unsuccessful", "emi of", "mandate", "autopay set", "pre-approved"
+        "failed", "declined", "unsuccessful", "emi of", "mandate", "autopay set", "pre-approved",
+        // Pre-debit notices: "Upcoming Autopay payment to Bharti Airtel of INR 529.82 on 06-Dec". Not paid yet.
+        "upcoming", "scheduled for", "is scheduled", "will be paid", "to be debited", "pre-debit", "predebit"
     )
 
     /** Boilerplate that bank SMS append after the useful part. */

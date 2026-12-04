@@ -62,12 +62,8 @@ fun NearHereScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier:
                     Text("${h.meters} m", fontSize = Ts.meta, color = c.muted)
                 }
                 Text(h.memory.aiSummary.replace("\n", " ").take(120), fontSize = Ts.meta, color = c.muted, maxLines = 2)
-                val lat = h.memory.lat
-                val lng = h.memory.lng
-                if (lat != null && lng != null) {
-                    Spacer(Modifier.height(Gap.s))
-                    GlassButton("open in Google Maps", onClick = { Directions.openPlace(context, lat, lng) })
-                }
+                Spacer(Modifier.height(Gap.s))
+                GlassButton("open in Google Maps", onClick = { Directions.openPlace(context, h.lat, h.lng) })
             }
         }
     }

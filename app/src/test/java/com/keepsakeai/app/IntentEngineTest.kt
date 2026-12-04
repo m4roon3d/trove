@@ -144,4 +144,13 @@ class MoreIntentKindsTest {
         assertEquals(LocalDate.of(2026, 12, 20), com.keepsakeai.app.delight.Festivals.nextNamed("Christmas tree", d)?.from)
         assertNull(com.keepsakeai.app.delight.Festivals.nextNamed("weekend plans", d))
     }
+
+    @Test fun paymentsTickOffPayTodos() {
+        val dec6 = at(2026, 12, 6); val dec5 = at(2026, 12, 5); val nov6 = at(2026, 11, 6)
+        assertTrue(IntentMatch.settlesByPayment("Pay Airtel mobile bill", dec6, "Bharti Airtel Limited", dec5))
+        assertTrue(IntentMatch.settlesByPayment("Recharge Airtel", null, "AIRTEL PAYMENTS BANK", dec5))
+        assertFalse(IntentMatch.settlesByPayment("Pay Airtel mobile bill", dec6, "Bharti Airtel Limited", nov6)) // last month's bill
+        assertFalse(IntentMatch.settlesByPayment("Call Airtel about the router", dec6, "Bharti Airtel Limited", dec5)) // not a payment to-do
+        assertFalse(IntentMatch.settlesByPayment("Pay BESCOM bill", dec6, "Bharti Airtel Limited", dec5))
+    }
 }

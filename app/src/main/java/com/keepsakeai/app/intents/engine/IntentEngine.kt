@@ -194,6 +194,27 @@ object IntentEngine {
                 com.keepsakeai.app.delight.NewForYou.add(app, "${i.subject}: $label", what, i.memoryId)
             }
         }
+        if (settleTodosAndReminders(app, merchant, at, what)) runCatching { reconcile(app, force = true) }
+    }
+
+    /** "Pay Airtel mobile bill" as a to-do or a reminder: the Airtel payment ticks it off and stops the reminder. */
+    private fun settleTodosAndReminders(app: MindSpaceApp, merchant: String, at: Long, what: String): Boolean {
+        var any = false
+        val todos = com.keepsakeai.app.data.preferences.TodoStore(app)
+        todos.all().filter { !it.done && it.createdAt <= at + 3 * DAY && IntentMatch.settlesByPayment(it.text, it.due, merchant, at) }.forEach { t ->
+            todos.update(t.id) { it.copy(done = true, doneAt = at) }
+            com.keepsakeai.app.delight.NewForYou.add(app, "Ticked off: ${t.text}", what, t.memoryId)
+            any = true
+        }
+        val reminders = com.keepsakeai.app.data.preferences.ReminderStore(app)
+        reminders.all().filter { r ->
+            r.isUpcoming() && !com.keepsakeai.app.expiry.Expiries.isExpiry(r) && IntentMatch.settlesByPayment(r.title, r.atMillis, merchant, at)
+        }.forEach { r ->
+            reminders.update(r.id) { it.copy(status = "dismissed") }
+            runCatching { com.keepsakeai.app.worker.ReminderWorker.cancel(app, r.id) }
+            any = true
+        }
+        return any
     }
 
     /** Money came in. Matches what you were waiting for by amount; needs a yes. */
@@ -304,6 +325,12 @@ object IntentEngine {
                 ensure(IntentEntity(dedupeKey = IntentMatch.key("place_task", t.memoryId, t.task), kind = "place_task", subject = t.task,
                     memoryId = t.memoryId, place = t.placeAsSaid, source = "feature"), null)
             }
+        }
+        // Bills already paid before this check existed: the last month's payments settle open "pay …" to-dos and reminders.
+        runCatching {
+            dao.getAllExpenses().filter { it.type == com.keepsakeai.app.data.local.TxnType.EXPENSE && it.timestamp >= now - 30 * DAY }
+                .sortedBy { it.timestamp }
+                .forEach { e -> settleTodosAndReminders(app, e.merchant, e.timestamp, "Paid ${e.merchant} ${rupees(e.amount)}") }
         }
         runCatching {
             com.keepsakeai.app.data.preferences.TodoStore(app).all().forEach { t ->

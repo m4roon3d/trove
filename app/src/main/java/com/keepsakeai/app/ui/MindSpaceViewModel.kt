@@ -699,6 +699,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             )
             runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, merchant, amount, System.currentTimeMillis()) }
+            todos.value = todoStore.all(); reminders.value = reminderStore.all()
             refreshWidget()
         }
     }
@@ -800,7 +801,10 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     type = item.type
                 )
             )
-            if (item.type == TxnType.EXPENSE) runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, item.merchant, item.amount, item.receivedAt) }
+            if (item.type == TxnType.EXPENSE) {
+                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onPayment(app, item.merchant, item.amount, item.receivedAt) }
+                todos.value = todoStore.all(); reminders.value = reminderStore.all()
+            }
             if (item.type == TxnType.TRANSFER) {
                 // A transfer is bookkeeping, not something to remember: no receipt memory and no card.
                 dao.deletePendingUpi(item)

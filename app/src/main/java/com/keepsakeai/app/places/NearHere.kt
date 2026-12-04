@@ -19,13 +19,22 @@ object NearHere {
         return if (lat in -90.0..90.0 && lng in -180.0..180.0) lat to lng else null
     }
 
-    data class Hit(val memory: MemoryEntity, val meters: Int)
+    data class Hit(val memory: MemoryEntity, val meters: Int, val lat: Double, val lng: Double)
 
-    fun nearby(memories: List<MemoryEntity>, lat: Double, lng: Double, radius: Double = RADIUS_M, limit: Int = 30): List<Hit> =
+    /**
+     * Where a memory is *about*, for "near here": the place's own spot (a café, a shop, a viewpoint), never where you
+     * happened to be when you saved it. A note typed at home about a Mac you want isn't "near" home.
+     */
+    fun placeOf(m: MemoryEntity): Pair<Double, Double>? = com.keepsakeai.app.places.BucketList.spot(m)
+
+    fun nearby(
+        memories: List<MemoryEntity>, lat: Double, lng: Double, radius: Double = RADIUS_M, limit: Int = 30,
+        at: (MemoryEntity) -> Pair<Double, Double>? = ::placeOf,
+    ): List<Hit> =
         memories.mapNotNull { m ->
-            val at = (m.lat ?: return@mapNotNull null) to (m.lng ?: return@mapNotNull null)
-            val d = distanceMeters(lat, lng, at.first, at.second)
-            if (d <= radius) Hit(m, d.toInt()) else null
+            val p = at(m) ?: return@mapNotNull null
+            val d = distanceMeters(lat, lng, p.first, p.second)
+            if (d <= radius) Hit(m, d.toInt(), p.first, p.second) else null
         }.sortedBy { it.meters }.take(limit)
 
     fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {

@@ -8,10 +8,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NearHereTest {
+    /** A saved place: its own spot. */
     private fun m(id: Long, lat: Double?, lng: Double?) = MemoryEntity(
-        id = id, title = "t$id", rawContent = "", aiSummary = "", collectionName = "c",
-        source = CaptureSource.TEXT_NOTE, lat = lat, lng = lng
+        id = id, title = "t$id", rawContent = if (lat != null && lng != null) "Toit\n\nSpot: $lat, $lng (Toit)" else "", aiSummary = "",
+        collectionName = "c", source = CaptureSource.TEXT_NOTE
     )
+
+    @Test
+    fun notesSavedHereAreNotPlacesHere() {
+        val here = 12.9716 to 77.5946
+        // Typed at home: the phone's location is home, but the note is about a Mac, not a place.
+        val note = MemoryEntity(id = 9, title = "Looking for Apple Mac Machine", rawContent = "Looking for a Mac", aiSummary = "",
+            collectionName = "c", source = CaptureSource.TEXT_NOTE, lat = 12.9716, lng = 77.5946)
+        // A café saved from home, sitting 2 km away: near the café, not near home.
+        val cafe = MemoryEntity(id = 10, title = "Lintoo Coffee", rawContent = "Spot: 12.99160, 77.59460 (Lintoo Coffee)", aiSummary = "",
+            collectionName = "c", source = CaptureSource.TEXT_NOTE, lat = 12.9716, lng = 77.5946)
+        assertEquals(emptyList<Long>(), NearHere.nearby(listOf(note, cafe), here.first, here.second).map { it.memory.id })
+        assertEquals(listOf(10L), NearHere.nearby(listOf(note, cafe), 12.9917, 77.5946).map { it.memory.id })
+    }
 
     @Test
     fun picksOnlyWithinRadiusNearestFirst() {
