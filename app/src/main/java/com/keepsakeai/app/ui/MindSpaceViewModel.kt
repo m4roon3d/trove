@@ -572,11 +572,19 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun addIntent(kind: String, subject: String, memoryId: Long?, person: String? = null) {
+    fun addIntent(kind: String, subject: String, memoryId: Long?, person: String? = null, target: Double? = null) {
         if (subject.isBlank()) return
         viewModelScope.launch {
-            com.keepsakeai.app.intents.engine.IntentEngine.add(app, kind, subject, memoryId, person)
+            com.keepsakeai.app.intents.engine.IntentEngine.add(app, kind, subject, memoryId, person, target = target)
             statusMessage.value = "Added"
+        }
+    }
+
+    /** A habit done today, or money put towards a goal. */
+    fun checkInIntent(id: Long, amount: Double? = null) {
+        viewModelScope.launch {
+            com.keepsakeai.app.intents.engine.IntentEngine.checkIn(app, id, amount)
+            statusMessage.value = amount?.let { "Added ${com.keepsakeai.app.intents.engine.IntentMatch.rupees(it)}" } ?: "Checked in"
         }
     }
 
@@ -843,7 +851,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             // Learn the user's own accounts and record credits first, so a debit can be matched to its credit.
             guard.learnAccounts(scan.accounts)
             guard.backfill(scan.debits.map { it.item }) // older payments get their reference and balance first
-            scan.credits.forEach { (credit, at) -> guard.noteCredit(credit, at) }
+            scan.credits.forEach { (credit, at) -> guard.noteCredit(credit, at); runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCredit(app, credit.amount, at) } }
             scan.deposits.forEach { (d, at) -> com.keepsakeai.app.finance.Deposits.remember(app, d, at) }
             var filedAsTransfers = 0
             scan.debits.forEach { sd ->
@@ -950,7 +958,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             guard.learnAccounts(scan.accounts)
             // Give older payments their message's reference and balance, so same-amount ones aren't taken for copies.
             guard.backfill(scan.debits.map { it.item })
-            scan.credits.forEach { (credit, at) -> guard.noteCredit(credit, at) }
+            scan.credits.forEach { (credit, at) -> guard.noteCredit(credit, at); runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCredit(app, credit.amount, at) } }
             scan.deposits.forEach { (d, at) -> com.keepsakeai.app.finance.Deposits.remember(app, d, at) }
             // Deposits, funds and the like: out of spending and review, into Investments.
             val invested = moveInvestments()

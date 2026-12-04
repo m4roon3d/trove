@@ -99,6 +99,11 @@ class CapturePipeline(private val app: MindSpaceApp) {
             dao.getRecentMemories(5).firstOrNull { it.id == memoryId }?.let { com.keepsakeai.app.intents.engine.IntentEngine.onEmail(app, it) }
         }
 
+        // A photo might be the shot you meant to take.
+        if (photoUri != null || extraPhotos.isNotEmpty()) runCatching {
+            dao.getRecentMemories(5).firstOrNull { it.id == memoryId }?.let { com.keepsakeai.app.intents.engine.IntentEngine.onPhoto(app, it) }
+        }
+
         var expenseAdded = false
         analyzed.detectedExpense?.let { exp ->
             // The same payment often arrives by SMS and by email: skip if one is already within a day.

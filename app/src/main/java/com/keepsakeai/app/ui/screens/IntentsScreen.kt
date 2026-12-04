@@ -132,7 +132,7 @@ fun IntentRow(viewModel: MindSpaceViewModel, i: IntentEntity) {
                 Text(i.subject, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = if (done) c.muted else c.text)
                 Text(IntentMatch.chip(i) + (i.evidence?.takeIf { done }?.let { " · $it" } ?: ""), fontSize = Ts.meta, color = c.muted, maxLines = 2)
             }
-            if (!done) Pill(IntentKinds.of(i.kind)?.doneLabel ?: "done", false, { viewModel.setIntentStatus(i.id, IntentMatch.DONE) })
+            if (!done) CheckInOrDone(viewModel, i)
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "more", tint = c.muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -162,8 +162,8 @@ fun IntentChips(viewModel: MindSpaceViewModel, memoryId: Long, cardTitle: String
             Pill("+ intent", false, { adding = true })
         }
     }
-    if (adding) AddIntentDialog(onDismiss = { adding = false }, defaultSubject = cardTitle) { kind, subject, person ->
-        viewModel.addIntent(kind, subject, memoryId, person); adding = false
+    if (adding) AddIntentDialog(onDismiss = { adding = false }, defaultSubject = cardTitle) { kind, subject, person, target ->
+        viewModel.addIntent(kind, subject, memoryId, person, target); adding = false
     }
 }
 
@@ -181,7 +181,11 @@ private fun IntentChip(viewModel: MindSpaceViewModel, i: IntentEntity) {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (done) DropdownMenuItem({ Text("reopen") }, { menu = false; viewModel.setIntentStatus(i.id, IntentMatch.OPEN) })
             else {
-                DropdownMenuItem({ Text(IntentKinds.of(i.kind)?.doneLabel ?: "done") }, { menu = false; viewModel.setIntentStatus(i.id, IntentMatch.DONE) })
+                when (IntentKinds.of(i.kind)?.progress) {
+                    IntentKinds.Progress.CHECKINS -> DropdownMenuItem({ Text("check in") }, { menu = false; viewModel.checkInIntent(i.id) })
+                    IntentKinds.Progress.AMOUNT, IntentKinds.Progress.BUDGET -> Unit
+                    else -> DropdownMenuItem({ Text(IntentKinds.of(i.kind)?.doneLabel ?: "done") }, { menu = false; viewModel.setIntentStatus(i.id, IntentMatch.DONE) })
+                }
                 DropdownMenuItem({ Text("snooze a week") }, { menu = false; viewModel.setIntentStatus(i.id, IntentMatch.SNOOZED, snoozeDays = 7) })
                 DropdownMenuItem({ Text("dismiss") }, { menu = false; viewModel.setIntentStatus(i.id, IntentMatch.DISMISSED) })
             }
@@ -189,26 +193,55 @@ private fun IntentChip(viewModel: MindSpaceViewModel, i: IntentEntity) {
     }
 }
 
+/** Habits check in, goals take an amount, budgets count themselves; everything else is done once. */
 @Composable
-private fun AddIntentDialog(onDismiss: () -> Unit, defaultSubject: String, onAdd: (String, String, String?) -> Unit) {
+private fun CheckInOrDone(viewModel: MindSpaceViewModel, i: IntentEntity) {
+    var asking by remember { mutableStateOf(false) }
+    when (IntentKinds.of(i.kind)?.progress) {
+        IntentKinds.Progress.CHECKINS -> Pill("check in", false, { viewModel.checkInIntent(i.id) })
+        IntentKinds.Progress.AMOUNT -> Pill("+ ₹", false, { asking = true })
+        IntentKinds.Progress.BUDGET -> Unit
+        else -> Pill(IntentKinds.of(i.kind)?.doneLabel ?: "done", false, { viewModel.setIntentStatus(i.id, IntentMatch.DONE) })
+    }
+    if (asking) {
+        var amount by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Put towards ${i.subject}") },
+            text = { GlassField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, "Amount in ₹") },
+            confirmButton = { TextButton(enabled = amount.toDoubleOrNull() != null, onClick = { viewModel.checkInIntent(i.id, amount.toDouble()); asking = false }) { Text("Add") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun AddIntentDialog(onDismiss: () -> Unit, defaultSubject: String, onAdd: (String, String, String?, Double?) -> Unit) {
     var kind by remember { mutableStateOf("todo") }
     var subject by remember { mutableStateOf(defaultSubject.take(60)) }
     var person by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add an intent") },
         text = {
             Column {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IntentKinds.all.forEach { k -> Pill(k.label, kind == k.id, { kind = k.id }) }
+                    IntentKinds.all.filter { it.id != "sub_review" }.forEach { k -> Pill(k.label, kind == k.id, { kind = k.id }) }
                 }
                 Spacer(Modifier.height(Gap.s))
                 GlassField(subject, { subject = it }, "What")
                 Spacer(Modifier.height(Gap.s))
                 GlassField(person, { person = it }, "With or for whom (optional)")
+                when (IntentKinds.of(kind)?.progress) {
+                    IntentKinds.Progress.CHECKINS -> { Spacer(Modifier.height(Gap.s)); GlassField(target, { target = it.filter(Char::isDigit) }, "Times a week") }
+                    IntentKinds.Progress.AMOUNT -> { Spacer(Modifier.height(Gap.s)); GlassField(target, { target = it.filter(Char::isDigit) }, "Target in ₹") }
+                    IntentKinds.Progress.BUDGET -> { Spacer(Modifier.height(Gap.s)); GlassField(target, { target = it.filter(Char::isDigit) }, "Monthly limit in ₹") }
+                    else -> Unit
+                }
             }
         },
-        confirmButton = { TextButton(enabled = subject.isNotBlank(), onClick = { onAdd(kind, subject, person.ifBlank { null }) }) { Text("Add") } },
+        confirmButton = { TextButton(enabled = subject.isNotBlank(), onClick = { onAdd(kind, subject, person.ifBlank { null }, target.toDoubleOrNull()) }) { Text("Add") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

@@ -10,6 +10,7 @@ object IntentKinds {
         PLACES("Places and trips"),
         SHOP("Buying"),
         MONEY("Money"),
+        HOME("Home and health"),
         PEOPLE("People"),
         ADMIN("Life admin"),
         GROWTH("Learning and making"),
@@ -25,7 +26,14 @@ object IntentKinds {
         EMAIL,
         /** A calendar event with the person. */
         CALENDAR,
+        /** Money coming in for the amount you were waiting for (a claim, a deposit back). */
+        CREDIT,
+        /** A photo taken there or of it. */
+        PHOTO,
     }
+
+    /** Intents that aren't done once: counted check-ins (habit), money towards a target (goal), spend against a limit (budget). */
+    enum class Progress { NONE, CHECKINS, AMOUNT, BUDGET }
 
     /** What reminds you. */
     enum class Nudge { NONE, BEFORE_DUE, NEARBY, RELEASE, WEEKEND, CALENDAR, MORNING_OF, WEEKLY }
@@ -41,6 +49,9 @@ object IntentKinds {
         val nudges: Set<Nudge> = emptySet(),
         /** Ask for a date in the prompt and keep it as the due date. */
         val hasDue: Boolean = false,
+        /** Comes round again this many days after it's done (unless the capture says otherwise). 365 = yearly, 30 = monthly. */
+        val repeatDays: Int? = null,
+        val progress: Progress = Progress.NONE,
     )
 
     val all: List<Kind> = listOf(
@@ -95,11 +106,95 @@ object IntentKinds {
         Kind("cook", "cook", "cooked", Group.GROWTH,
             """{"type": "cook", "subject": the dish or recipe} for a recipe to try""",
             nudges = setOf(Nudge.WEEKEND)),
+        Kind("habit", "habit", "kept up", Group.GROWTH,
+            """{"type": "habit", "subject": the habit (run, meditate, practise guitar), "target": times per week as a number} for a habit to build""",
+            nudges = setOf(Nudge.WEEKLY), progress = Progress.CHECKINS),
+        Kind("course", "finish", "finished", Group.GROWTH,
+            """{"type": "course", "subject": the course or certification and where (Coursera, Udemy), "due": target date (ISO) or null} for a course to finish""",
+            setOf(Evidence.EMAIL), setOf(Nudge.WEEKLY), hasDue = true),
+        Kind("goal", "goal", "reached", Group.GROWTH,
+            """{"type": "goal", "subject": the goal (Goa trip fund, emergency fund), "target": amount to reach in rupees, "due": by when (ISO) or null} for money the user is saving up""",
+            nudges = setOf(Nudge.WEEKLY), hasDue = true, progress = Progress.AMOUNT),
+
+        // Money, more
+        Kind("invest", "invest", "invested", Group.MONEY,
+            """{"type": "invest", "subject": what and where (SIP in Parag Parikh Flexi Cap, PPF, gold), "amount": number or null, "every": 30 for a monthly SIP else null} for an investment to start or make""",
+            setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("fd", "deposit matures", "decided", Group.MONEY,
+            """{"type": "fd", "subject": bank and deposit (ICICI FD 5L), "amount": number or null, "due": maturity date (ISO)} for a fixed or recurring deposit that matures""",
+            setOf(Evidence.EMAIL), setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("claim", "claim", "claimed", Group.MONEY,
+            """{"type": "claim", "subject": what to claim (office expenses, health insurance claim), "amount": number or null, "due": deadline (ISO) or null} for money to claim back""",
+            setOf(Evidence.CREDIT, Evidence.EMAIL), setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("collect", "collect", "received", Group.MONEY,
+            """{"type": "collect", "subject": what money is due in (rent deposit, refund from Amazon, salary arrears), "amount": number or null} for money the user is waiting to receive""",
+            setOf(Evidence.CREDIT, Evidence.REFUND)),
+        Kind("tax", "tax", "filed", Group.MONEY,
+            """{"type": "tax", "subject": the task (file ITR, submit 80C proofs, pay advance tax), "due": deadline (ISO) or null} for a tax task""",
+            setOf(Evidence.EMAIL, Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true, repeatDays = 365),
+        Kind("budget", "budget", "kept", Group.MONEY,
+            """{"type": "budget", "subject": what it's for (eating out), "category": one of "Food", "Transport", "Shopping", "Bills", "Health", "Entertainment", "Other", "target": monthly limit in rupees} for a monthly spending limit""",
+            progress = Progress.BUDGET, repeatDays = 30),
+        Kind("sub_review", "still using?", "kept", Group.MONEY, null, repeatDays = 30),
+
+        // Home and health
+        Kind("service", "service", "serviced", Group.HOME,
+            """{"type": "service", "subject": what and who (car service at Maruti, AC service, RO filter), "due": when (ISO) or null, "every": days between services if said (180 for six months) or null} for servicing a vehicle or appliance""",
+            setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true, repeatDays = 180),
+        Kind("appointment", "appointment", "went", Group.HOME,
+            """{"type": "appointment", "subject": with whom and what (Dr Rao dental check-up), "place": clinic or null, "due": date-time (ISO) or null} for a doctor's or other appointment to attend""",
+            setOf(Evidence.EMAIL), setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("refill", "refill", "refilled", Group.HOME,
+            """{"type": "refill", "subject": what runs out (gas cylinder, thyroid tablets, water cans), "every": days it lasts or null} for something to refill or re-order regularly""",
+            setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true, repeatDays = 30),
+        Kind("care", "care", "done", Group.HOME,
+            """{"type": "care", "subject": the pet or plant task (Bruno's rabies shot, repot the money plant), "due": when (ISO) or null, "every": days between or null} for regular pet or plant care""",
+            setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true, repeatDays = 365),
+
+        // Life admin, more
+        Kind("expiry", "expires", "sorted", Group.ADMIN,
+            """{"type": "expiry", "subject": what expires (driving licence, PUC, Amazon voucher), "due": expiry date (ISO)} for a date something stops being valid, including ones read off a photo of a document""",
+            setOf(Evidence.EMAIL), setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("warranty", "warranty ends", "claimed", Group.ADMIN,
+            """{"type": "warranty", "subject": the product and seller, "due": the day the warranty ends (ISO; work it out from the purchase date and period)} for a product under warranty""",
+            nudges = setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("document", "document", "sorted", Group.ADMIN,
+            """{"type": "document", "subject": what (update Aadhaar address, link PAN, get birth certificate), "due": by when (ISO) or null} for a document to get or update""",
+            setOf(Evidence.EMAIL), setOf(Nudge.BEFORE_DUE), hasDue = true),
+
+        // People, more
+        Kind("birthday", "birthday", "wished", Group.PEOPLE,
+            """{"type": "birthday", "subject": "birthday" or "anniversary", "person": whose, "due": the next date (ISO)} for a birthday or anniversary""",
+            nudges = setOf(Nudge.BEFORE_DUE), hasDue = true, repeatDays = 365),
+        Kind("thank", "thank", "thanked", Group.PEOPLE,
+            """{"type": "thank", "subject": what for, "person": who} for thanking someone""",
+            nudges = setOf(Nudge.BEFORE_DUE)),
+        Kind("reply", "reply", "replied", Group.PEOPLE,
+            """{"type": "reply", "subject": to what (Meera's email about the flat), "person": who, "due": by when (ISO) or null} for a message or email to reply to""",
+            nudges = setOf(Nudge.BEFORE_DUE), hasDue = true),
+        Kind("visit", "visit", "visited", Group.PEOPLE,
+            """{"type": "visit", "subject": whom or where to visit (parents in Madurai), "person": who or null, "place": city or null} for visiting someone""",
+            nudges = setOf(Nudge.WEEKEND)),
+        Kind("lend", "lent", "got back", Group.PEOPLE,
+            """{"type": "lend", "subject": the thing (tripod, book), "person": who has it} for something the user lent out (not money)"""),
+        Kind("borrow", "borrowed", "gave back", Group.PEOPLE,
+            """{"type": "borrow", "subject": the thing, "person": whose it is} for something the user borrowed (not money)"""),
+
+        // Places, more
+        Kind("photograph", "photograph", "shot", Group.PLACES,
+            """{"type": "photograph", "subject": what to shoot (sunrise at Nandi Hills, Yercaud lake), "place": where} for a photo the user wants to take""",
+            setOf(Evidence.PHOTO), setOf(Nudge.NEARBY, Nudge.WEEKEND)),
+        Kind("festival", "festival prep", "ready", Group.PLACES,
+            """{"type": "festival", "subject": the prep (Diwali shopping, Pongal at home), "due": festival date (ISO) or null} for getting ready for a festival""",
+            setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true),
     )
 
     private val byId = all.associateBy { it.id }
     fun of(id: String): Kind? = byId[id]
     val ids: Set<String> = byId.keys
+
+    /** Kinds you check in on rather than finish once. */
+    fun isOngoing(id: String) = of(id)?.progress.let { it == Progress.CHECKINS || it == Progress.AMOUNT || it == Progress.BUDGET }
 
     /** Prompt lines for kinds the capture prompt doesn't already describe. */
     fun promptLines(): String = all.mapNotNull { it.aiHint }.joinToString(";\n") { "  $it" }
