@@ -254,7 +254,9 @@ object Flow {
     val auroraSweep get() = Brush.sweepGradient(listOf(p.primary, p.secondary, p.tertiary, p.accent, p.primary))
     val primaryGradient get() = Brush.horizontalGradient(listOf(p.primaryDeep, p.secondary))
     val suggestGradient get() = Brush.linearGradient(listOf(p.primary, p.secondary, p.tertiary))
-    val spendGradient = Brush.linearGradient(listOf(Emerald, Teal, Color(0xFF0E7490)))
+    /** The money hero and money buttons: the theme's own colours, deep to bright. */
+    val spendGradient get() = Brush.linearGradient(listOf(p.primaryDeep, p.primary, p.secondary))
+    val spendGlow get() = p.primary
     val lensGradient get() = Brush.verticalGradient(listOf(Color(0xFF0F172A), p.primaryDeep.copy(alpha = 0.55f).compositeOver(Color(0xFF0F172A)), Color(0xFF020617)))
     val titleGradient get() = Brush.horizontalGradient(listOf(p.primary, p.secondary, p.titleEnd))
 }

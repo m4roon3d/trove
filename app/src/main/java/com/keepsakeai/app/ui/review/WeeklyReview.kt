@@ -152,8 +152,8 @@ fun WeeklyReviewScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modif
             }
         }
         item {
-            GradientCard(Flow.spendGradient, Modifier.fillMaxWidth(), glow = Flow.Emerald) {
-                Text("spent this week", color = Color(0xFFD1FAE5), fontSize = Ts.title, fontWeight = FontWeight.SemiBold)
+            GradientCard(Flow.spendGradient, Modifier.fillMaxWidth(), glow = Flow.spendGlow) {
+                Text("spent this week", color = Color.White.copy(alpha = 0.85f), fontSize = Ts.title, fontWeight = FontWeight.SemiBold)
                 Text(r(w.spent), color = Color.White, fontSize = Ts.hero, fontFamily = Display, fontWeight = FontWeight.ExtraBold)
                 Text(
                     buildString {
