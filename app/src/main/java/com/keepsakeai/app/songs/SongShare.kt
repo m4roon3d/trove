@@ -156,7 +156,10 @@ object SongShare {
     suspend fun fromCapture(app: MindSpaceApp, text: String, title: String, summary: String, tags: String): Song? {
         if (!aboutMusic(text, title, summary, tags)) return null
         val (raw, _) = runCatching { app.mindPilotClient.findSongByWordsOrError("$title. $summary. ${text.take(300)}") }.getOrDefault(null to null)
-        return SongFind.parse(raw).firstOrNull { mentioned(it, text, title, summary) }
+        // The song must be named in what was shared itself (not only in a linked article), so a news story about a
+        // song stays an article.
+        val said = text.replace(url, " ")
+        return SongFind.parse(raw).firstOrNull { mentioned(it, said) }
     }
 
     /** Gemini's answer is this song if the titles share most of their words. */
