@@ -137,6 +137,28 @@ object SongShare {
         return nt.isNotBlank() && (nq == nt || (nt.split(" ").size >= 2 && nq.startsWith("$nt ")) || (nt.split(" ").size >= 3 && nt in nq))
     }
 
+    private val musicWords = Regex("""(?i)\b(song|songs|lyrics?|singer|sung|music|album|soundtrack|ost|track|melody|playback)\b""")
+
+    /** Does a saved share read like it's about a song (from its own words or the AI's title, summary and tags)? */
+    fun aboutMusic(vararg texts: String): Boolean = texts.any { musicWords.containsMatchIn(it) }
+
+    /** Gemini's pick is the song this share is about only if its title appears in what was shared or summarised. */
+    fun mentioned(song: Song, vararg texts: String): Boolean {
+        val t = SongFind.norm(song.title)
+        if (t.length < 3) return false
+        return texts.any { SongFind.norm(it).contains(t) }
+    }
+
+    /**
+     * Last resort for any share (Google, Instagram, WhatsApp, a blog…): if what was saved is about one song, find that song.
+     * Null when it isn't clearly one song, and the card stays as it is.
+     */
+    suspend fun fromCapture(app: MindSpaceApp, text: String, title: String, summary: String, tags: String): Song? {
+        if (!aboutMusic(text, title, summary, tags)) return null
+        val (raw, _) = runCatching { app.mindPilotClient.findSongByWordsOrError("$title. $summary. ${text.take(300)}") }.getOrDefault(null to null)
+        return SongFind.parse(raw).firstOrNull { mentioned(it, text, title, summary) }
+    }
+
     /** Gemini's answer is this song if the titles share most of their words. */
     fun sameSong(a: Song, b: Song): Boolean {
         val x = SongFind.norm(a.title).split(" ").filter { it.length >= 2 }.toSet()
