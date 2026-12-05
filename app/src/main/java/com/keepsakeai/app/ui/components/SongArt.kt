@@ -33,9 +33,9 @@ import com.keepsakeai.app.songs.SongCovers
 
 /** A song's album art when it can be found; otherwise a drawn record sleeve in colours picked from the title. */
 @Composable
-fun SongArt(song: Song, modifier: Modifier = Modifier, corner: Dp = 14.dp, showTitle: Boolean = false) {
+fun SongArt(song: Song, modifier: Modifier = Modifier, corner: Dp = 14.dp, showTitle: Boolean = false, lookUp: Boolean = true) {
     val context = LocalContext.current
-    val url by produceState<String?>(null, song.title, song.artist) { value = runCatching { SongCovers.coverFor(context, song) }.getOrNull() }
+    val url by produceState<String?>(null, song.title, song.artist) { value = if (lookUp) runCatching { SongCovers.coverFor(context, song) }.getOrNull() else null }
     var failed by remember(url) { mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(corner))) {
         DrawnSleeve(song, Modifier.fillMaxSize(), showTitle)

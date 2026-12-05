@@ -182,16 +182,27 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         up to 3, most likely first. Real, released songs only; an empty array [] if nothing fits.""".trimIndent()
 
     /** "Tamil song from the 90s, rain, something about the moon": up to three likely songs, checked with Google Search. */
-    suspend fun findSongByWords(description: String): String? = withContext(Dispatchers.IO) {
+    suspend fun findSongByWords(description: String): String? = findSongByWordsOrError(description).first
+
+    /** The answer, or why there isn't one (no key, quota, network). */
+    suspend fun findSongByWordsOrError(description: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
         val key = keyStore.geminiKey
-        if (key.isBlank()) return@withContext null
+        if (key.isBlank()) return@withContext null to "Add your Gemini key in Settings to search for songs."
         val prompt = """
             Which song is this? The user remembers: "$description".
             It may be a few remembered words (possibly misheard or transliterated from Tamil, Hindi, Kannada, Telugu or Malayalam),
             the tune, the film, the singer, a scene or when they heard it. Use Google Search to check.
         """.trimIndent() + "\n" + songJson
         val r = callGemini(key, prompt, grounded = true, feature = "find a song")
-        if (r.isError) null else r.content
+        if (r.isError) null to songError(r.content) else r.content to null
+    }
+
+    /** Plain words for what went wrong talking to Gemini. */
+    private fun songError(raw: String): String = when {
+        "429" in raw || "RESOURCE_EXHAUSTED" in raw -> "Gemini's free limit is used up for now. Try again in a minute."
+        "Network error" in raw -> "No connection. Try again when you're online."
+        "403" in raw || "API key" in raw -> "Gemini didn't accept your key. Check it in Settings."
+        else -> "Gemini couldn't answer just now. Try again."
     }
 
     /** Playlists on the four services that fit the songs the user has saved; good ones and recent ones, none from [avoid]. */
@@ -214,9 +225,9 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
     }
 
     /** A clip of music playing nearby, or the user humming/singing: what song is it? */
-    suspend fun findSongByAudio(m4a: ByteArray, humming: Boolean): String? = withContext(Dispatchers.IO) {
+    suspend fun findSongByAudio(m4a: ByteArray, humming: Boolean): Pair<String?, String?> = withContext(Dispatchers.IO) {
         val key = keyStore.geminiKey
-        if (key.isBlank()) return@withContext null
+        if (key.isBlank()) return@withContext null to "Add your Gemini key in Settings to search for songs."
         val what = if (humming) "the user humming or singing a song from memory (tune may be rough, words may be wrong or missing)"
             else "a song playing near the user's phone (may be noisy: a café, a car, a TV)"
         val prompt = """
@@ -228,7 +239,7 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
             Up to 3 matches, most likely first; an empty matches array if you can't tell.
         """.trimIndent()
         val r = callGemini(key, prompt, grounded = true, feature = "what's this song", audio = m4a)
-        if (r.isError) null else r.content
+        if (r.isError) null to songError(r.content) else r.content to null
     }
 
     suspend fun transcribeAudio(m4a: ByteArray): String? = withContext(Dispatchers.IO) {

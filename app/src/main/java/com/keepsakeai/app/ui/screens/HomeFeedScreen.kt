@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CenterFocusWeak
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -319,6 +320,7 @@ fun HomeFeedScreen(
                         ComposerIcon(Icons.Rounded.AddPhotoAlternate, "Read text from a photo", Flow.Emerald) {
                             pickMedia()
                         }
+                        ComposerIcon(Icons.Rounded.MusicNote, "Find a song", Flow.Sky) { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_SONGS }
                         Spacer(Modifier.weight(1f))
                         GradientButton(
                             text = if (isCapturing) "Saving…" else "Save",

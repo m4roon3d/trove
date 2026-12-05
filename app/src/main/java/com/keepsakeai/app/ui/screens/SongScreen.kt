@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -96,7 +98,10 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
 
     fun startHere() {
         val f = Songs.clipFile(context)
-        runCatching { Songs.recorder(context, f).also { it.start() } }.onSuccess { recorder = it; file = f; seconds = 0; startedAt = System.currentTimeMillis() }
+        viewModel.songState.value = "idle"
+        runCatching { Songs.recorder(context, f).also { it.start() } }
+            .onSuccess { recorder = it; file = f; seconds = 0; startedAt = System.currentTimeMillis() }
+            .onFailure { f.delete(); viewModel.songState.value = "none:The microphone is busy (a call or another app?). Try again in a moment." }
     }
     fun stopHere(identify: Boolean) {
         val r = recorder ?: return
@@ -113,6 +118,7 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         hasMic = ok
         if (ok) when (pending) { "here" -> startHere(); "background" -> startBackground() }
+        else viewModel.songState.value = "none:trove needs the microphone to hear the song. You can allow it in the phone's app settings."
         pending = null
     }
     fun withMic(what: String, go: () -> Unit) { if (hasMic) go() else { pending = what; micLauncher.launch(Manifest.permission.RECORD_AUDIO) } }
@@ -124,7 +130,27 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
             if (seconds >= Songs.MAX_SECONDS) stopHere(identify = true)
         }
     }
-    DisposableEffect(Unit) { onDispose { recorder?.let { runCatching { it.stop() }; it.release() }; recorder = null } }
+    DisposableEffect(Unit) { onDispose { recorder?.let { runCatching { it.stop() }; it.release() }; recorder = null; file?.delete() } }
+
+    // Keep the screen awake while listening: once it locks, Android silences the mic and Gemini would hear nothing.
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(listening) {
+        view.keepScreenOn = listening
+        onDispose { view.keepScreenOn = false }
+    }
+    // Leaving trove mid-listen: identify what was caught so far (Android mutes the mic for apps in the background).
+    @Suppress("DEPRECATION") val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && recorder != null) {
+                val enough = System.currentTimeMillis() - startedAt >= 5_000
+                stopHere(identify = enough)
+                if (!enough) viewModel.songState.value = "none:Listening stopped when you left trove. To switch apps while it listens, use \"listen in background\"."
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 
     val mine = remember(memories, query) { SongFind.own(memories, query).take(if (query.isBlank()) 8 else 20) }
 
@@ -154,7 +180,7 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
                     Column(Modifier.weight(1f)) {
                         Text(
                             if (listening) "listening… ${seconds}s of ${Songs.MAX_SECONDS}" else if (humming) "hum or sing it" else "what's playing?",
-                            fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text
+                            fontSize = Ts.body, fontWeight = FontWeight.Bold, color = c.text
                         )
                         Text(
                             if (listening) "tap to stop early and identify" else if (humming) "10 to 30 seconds of the tune; words help if you know any"
@@ -212,25 +238,27 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
 @Composable
 private fun SongResult(viewModel: MindSpaceViewModel, s: Song, context: android.content.Context) {
     val c = LocalFlow.current
-    GlassCard(Modifier.fillMaxWidth()) {
+    GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(Gap.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            com.keepsakeai.app.ui.components.SongArt(s, Modifier.size(72.dp))
+            com.keepsakeai.app.ui.components.SongArt(s, Modifier.size(56.dp), corner = 12.dp)
             Spacer(Modifier.size(Gap.m))
             Column(Modifier.weight(1f)) {
-                Text(s.title, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text)
-                val line = listOf(s.artist, s.album, s.year, s.language).filter { it.isNotBlank() }.joinToString(" · ")
-                if (line.isNotBlank()) Text(line, fontSize = Ts.meta, color = c.soft)
+                Text(s.title, fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2)
+                val line = listOf(s.artist, s.album, s.year).filter { it.isNotBlank() }.joinToString(" · ")
+                if (line.isNotBlank()) Text(line, fontSize = Ts.meta, color = c.muted, maxLines = 2)
             }
         }
-        if (s.why.isNotBlank()) Text(s.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = Gap.s))
+        if (s.why.isNotBlank()) Text(s.why, fontSize = Ts.meta, color = c.soft, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(Gap.s))
-        GradientButton("save to listen", onClick = { viewModel.saveSong(s) }, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(Gap.s))
-        MusicLinks(SongFind.links(s))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Pill("save", true, { viewModel.saveSong(s) })
+            Spacer(Modifier.size(Gap.s))
+            MusicLinks(SongFind.links(s), Modifier.weight(1f), compact = true)
+        }
     }
 }
 
-/** "Playlists for you": refreshed every evening from the songs you've saved, or now with refresh. */
+/** "Playlists for you": refreshed every evening from the songs you've saved, or now with refresh. A row of small cards. */
 @Composable
 private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
     val c = LocalFlow.current
@@ -240,8 +268,9 @@ private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("playlists for you", Modifier.weight(1f))
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Flow.Indigo)
-            else if (songCount >= com.keepsakeai.app.songs.PlaylistPicks.MIN_SONGS) Pill("refresh", false, { viewModel.refreshPlaylists() })
+            if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Flow.Indigo)
+            else if (songCount >= com.keepsakeai.app.songs.PlaylistPicks.MIN_SONGS) Text("refresh", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold,
+                color = Flow.Indigo, modifier = Modifier.clip(CircleShape).clickable { viewModel.refreshPlaylists() }.padding(horizontal = 8.dp, vertical = 4.dp))
         }
         Spacer(Modifier.height(Gap.s))
         if (picks.isEmpty()) {
@@ -250,43 +279,52 @@ private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
                 else "Tap refresh, or wait for this evening's picks.",
                 fontSize = Ts.meta, color = c.muted
             )
-        }
-        picks.forEach { p ->
-            GlassCard(Modifier.fillMaxWidth().padding(bottom = Gap.s), onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) } }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, fontFamily = Display, fontSize = Ts.body, fontWeight = FontWeight.Bold, color = c.text, modifier = Modifier.weight(1f), maxLines = 2)
-                    if (p.isNew) Text("new", fontSize = Ts.caption, fontWeight = FontWeight.Bold, color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(Flow.primaryGradient).padding(horizontal = 8.dp, vertical = 2.dp))
+        } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+            picks.forEach { p ->
+                val icon = remember(p.service) { appIcon(context, SongFind.APPS[p.service]) }
+                GlassCard(Modifier.width(176.dp), padding = PaddingValues(Gap.m),
+                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) } }) {
+                    Box(Modifier.fillMaxWidth().height(88.dp)) {
+                        com.keepsakeai.app.ui.components.SongArt(Song(p.name), Modifier.fillMaxSize(), corner = 12.dp, lookUp = false)
+                        if (icon != null) androidx.compose.foundation.Image(icon, p.service,
+                            Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(CircleShape))
+                        if (p.isNew) Text("NEW", fontSize = Ts.caption, fontWeight = FontWeight.Bold, color = Color.White,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(p.name, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, minLines = 2)
+                    Text(p.service, fontSize = Ts.caption, color = c.muted, maxLines = 1)
+                    if (p.why.isNotBlank()) Text(p.why, fontSize = Ts.caption, color = c.soft, maxLines = 2, minLines = 2, modifier = Modifier.padding(top = 2.dp))
                 }
-                if (p.why.isNotBlank()) Text(p.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(Gap.s))
-                MusicLinks(listOf(p.service to p.url))
             }
         }
     }
 }
 
-/** Spotify, YouTube Music, JioSaavn, Apple Music: each with its app's own icon when it's on the phone. */
+/** Spotify, YouTube Music, JioSaavn, Apple Music: each with its app's own icon when it's on the phone. [compact] shows icons only. */
 @Composable
-fun MusicLinks(links: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+fun MusicLinks(links: List<Pair<String, String>>, modifier: Modifier = Modifier, compact: Boolean = false) {
     val c = LocalFlow.current
     val context = LocalContext.current
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else Gap.s)) {
         links.forEach { (name, url) ->
             val icon = remember(name) { appIcon(context, SongFind.APPS[name]) }
             Row(
                 Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(c.text.copy(alpha = 0.07f))
                     .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-                    .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    .padding(if (compact) PaddingValues(5.dp) else PaddingValues(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(26.dp).clip(CircleShape))
-                else Box(Modifier.size(26.dp).clip(CircleShape).background(Flow.primaryGradient), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                if (icon != null) androidx.compose.foundation.Image(icon, name, Modifier.size(24.dp).clip(CircleShape))
+                else Box(Modifier.size(24.dp).clip(CircleShape).background(Flow.primaryGradient), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MusicNote, name, tint = Color.White, modifier = Modifier.size(14.dp))
                 }
-                Spacer(Modifier.size(8.dp))
-                Text(name, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text)
+                if (!compact || icon == null) {
+                    Spacer(Modifier.size(6.dp))
+                    Text(if (compact) name.substringBefore(" ") else name, fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = c.text)
+                }
             }
         }
     }
