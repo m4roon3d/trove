@@ -309,8 +309,9 @@ private fun EngravedRim(text: String, modifier: Modifier) {
         val textPx = with(density) { (size.minDimension / 6.4f).toSp().toPx() }
         val r = size.minDimension / 2f - textPx * 1.05f
         val path = android.graphics.Path().apply {
-            // The lower arc, left to right, so the letters stand upright inside the rim.
-            addArc(center.x - r, center.y - r, center.x + r, center.y + r, 160f, -140f)
+            // The lower arc, drawn left to right (from 160° back to 20°) so the letters stand upright inside the rim.
+            // arcTo keeps that direction; addArc with a negative sweep doesn't, which put the word up the side.
+            arcTo(android.graphics.RectF(center.x - r, center.y - r, center.x + r, center.y + r), 160f, -140f, true)
         }
         val len = android.graphics.PathMeasure(path, false).length
         fun paint(color: Int) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {

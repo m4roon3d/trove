@@ -1,5 +1,9 @@
 package com.keepsakeai.app.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.ui.focus.focusRequester
 import com.keepsakeai.app.ui.theme.Ts
@@ -309,6 +313,8 @@ fun HomeFeedScreen(
                     HorizontalDivider(color = c.divider, modifier = Modifier.padding(horizontal = Gap.m))
                     Spacer(Modifier.height(Gap.s))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Gap.s)) {
+                      // The icons scroll if the screen is narrow, so Save always keeps its room.
+                      Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         ComposerIcon(Icons.Rounded.CenterFocusWeak, "lens", Flow.Indigo, onOpenSnapsake)
                         ComposerIcon(Icons.Rounded.Mic, "Voice note", Flow.Pink) {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -321,7 +327,7 @@ fun HomeFeedScreen(
                             pickMedia()
                         }
                         ComposerIcon(Icons.Rounded.MusicNote, "Find a song", Flow.Sky) { viewModel.overlay.value = com.keepsakeai.app.MainActivity.OVERLAY_SONGS }
-                        Spacer(Modifier.weight(1f))
+                      }
                         GradientButton(
                             text = if (isCapturing) "Saving…" else "Save",
                             enabled = quickNote.isNotBlank() && !isCapturing,

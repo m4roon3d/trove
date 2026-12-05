@@ -10,6 +10,9 @@ on:
       tag:
         description: Release to show
         default: ""
+      apk_from_branch_build:
+        description: unused
+        default: ""
 
 permissions:
   contents: write
@@ -40,13 +43,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             mkdir -p out
+            adb shell wm size 1080x2400; adb shell wm density 440
             adb install -r app.apk
             adb shell pm grant com.keepsakeai.app.debug android.permission.POST_NOTIFICATIONS || true
             adb shell monkey -p com.keepsakeai.app.debug -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 25
             adb exec-out screencap -p > out/home.png
-            adb shell input keyevent KEYCODE_BACK; sleep 3
-            adb shell monkey -p com.keepsakeai.app.debug -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8
-            adb exec-out screencap -p > out/home2.png
+            # Mid pull-to-refresh: drag down slowly and capture while still holding.
+            (adb shell input swipe 540 700 540 1300 3000 &) ; sleep 2.2; adb exec-out screencap -p > out/pull.png; sleep 3
             adb logcat -d > out/logcat.txt
       - name: Publish screenshots (a throwaway pre-release, so they can be fetched like the APK)
         if: always()
