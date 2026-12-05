@@ -113,7 +113,13 @@ fun MemoryCover(m: MemoryEntity, accent: Pair<Color, Color>, photoHeight: Dp, dr
     var webFailed by remember(web) { mutableStateOf(false) }
     val shape = RoundedCornerShape(corner)
     val webHeight = if (photoHeight > 200.dp) 200.dp else photoHeight
+    val song = remember(m.rawContent, m.tagsCsv) { if (own == null) com.keepsakeai.app.songs.SongCovers.songOf(m) else null }
     when {
+        // Songs: the album art (or a drawn sleeve), square on the card page, a wide crop in lists.
+        song != null && drawnHeight == null -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            SongArt(song, Modifier.size(240.dp), corner = corner, showTitle = true)
+        }
+        song != null -> SongArt(song, modifier.fillMaxWidth().height(if (photoHeight > 160.dp) 160.dp else photoHeight), corner = corner)
         own != null && photos.size > 1 && drawnHeight == null -> LazyRow(
             // The memory page: swipe through the whole album.
             modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)

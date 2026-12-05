@@ -192,8 +192,17 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
             item { SectionLabel(if (query.isBlank()) "your songs" else "in your songs") }
             items(mine, key = { "m_${it.id}" }) { m ->
                 GlassCard(Modifier.fillMaxWidth(), onClick = { viewModel.openMemory(m.id) }) {
-                    Text(m.title, fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1)
-                    Text(m.aiSummary.replace("\n", " "), fontSize = Ts.meta, color = c.muted, maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val song = remember(m.rawContent) { com.keepsakeai.app.songs.SongCovers.songOf(m) }
+                        if (song != null) {
+                            com.keepsakeai.app.ui.components.SongArt(song, Modifier.size(52.dp), corner = 10.dp)
+                            Spacer(Modifier.size(Gap.m))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(m.title, fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1)
+                            Text(m.aiSummary.replace("\n", " "), fontSize = Ts.meta, color = c.muted, maxLines = 2)
+                        }
+                    }
                 }
             }
         }
@@ -204,10 +213,16 @@ fun SongScreen(viewModel: MindSpaceViewModel, onClose: () -> Unit, modifier: Mod
 private fun SongResult(viewModel: MindSpaceViewModel, s: Song, context: android.content.Context) {
     val c = LocalFlow.current
     GlassCard(Modifier.fillMaxWidth()) {
-        Text(s.title, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text)
-        val line = listOf(s.artist, s.album, s.year, s.language).filter { it.isNotBlank() }.joinToString(" · ")
-        if (line.isNotBlank()) Text(line, fontSize = Ts.meta, color = c.soft)
-        if (s.why.isNotBlank()) Text(s.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.keepsakeai.app.ui.components.SongArt(s, Modifier.size(72.dp))
+            Spacer(Modifier.size(Gap.m))
+            Column(Modifier.weight(1f)) {
+                Text(s.title, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text)
+                val line = listOf(s.artist, s.album, s.year, s.language).filter { it.isNotBlank() }.joinToString(" · ")
+                if (line.isNotBlank()) Text(line, fontSize = Ts.meta, color = c.soft)
+            }
+        }
+        if (s.why.isNotBlank()) Text(s.why, fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = Gap.s))
         Spacer(Modifier.height(Gap.s))
         GradientButton("save to listen", onClick = { viewModel.saveSong(s) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(Gap.s))
