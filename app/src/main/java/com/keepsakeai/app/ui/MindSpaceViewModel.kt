@@ -298,6 +298,30 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             // A song shared from Shazam, Spotify, YouTube Music, JioSaavn, Apple Music…: the same card trove's song search makes.
             if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) {
+                // A Google search shared from the results page (share.google/…): a song search becomes a song card.
+                val link = com.keepsakeai.app.capture.LinkContentExtractor.extractFirstUrl(text)
+                if (link != null && (com.keepsakeai.app.capture.LinkContentExtractor.isGoogleShortLink(link) ||
+                        com.keepsakeai.app.capture.LinkContentExtractor.googleQuery(link) != null)) {
+                    isCapturing.value = true
+                    val target = withContext(Dispatchers.IO) {
+                        if (com.keepsakeai.app.capture.LinkContentExtractor.isGoogleShortLink(link)) com.keepsakeai.app.capture.LinkContentExtractor.resolveShortLink(link) ?: link else link
+                    }
+                    val q = com.keepsakeai.app.capture.LinkContentExtractor.googleQuery(target)
+                    val song = q?.let { query ->
+                        val cleaned = com.keepsakeai.app.songs.SongShare.songQuery(query)
+                        if (cleaned != null) runCatching { com.keepsakeai.app.songs.SongShare.resolve(app, com.keepsakeai.app.songs.SongShare.Shared("Google", target, cleaned)) }.getOrNull()
+                        else runCatching { com.keepsakeai.app.songs.SongFind.parse(app.mindPilotClient.findSongByWordsOrError(query).first).firstOrNull() }
+                            .getOrNull()?.takeIf { com.keepsakeai.app.songs.SongShare.searchIsSong(query, it) }
+                    }
+                    isCapturing.value = false
+                    if (song != null) {
+                        val id = com.keepsakeai.app.songs.Songs.save(app, song, "on Google", "Google" to target)
+                        statusMessage.value = "Saved ${song.title} to listen"
+                        openMemory(id)
+                        return@launch
+                    }
+                    if (q != null) { saveCapture("Google search: $q\n$target", source, target, photoUri); return@launch }
+                }
                 val shared = com.keepsakeai.app.songs.SongShare.detect(text)
                 if (shared != null) {
                     isCapturing.value = true

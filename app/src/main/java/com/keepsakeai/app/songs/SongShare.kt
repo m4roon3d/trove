@@ -123,6 +123,20 @@ object SongShare {
         }
     }
 
+    private val songCue = Regex("""(?i)\b(song|songs|lyrics?|singer|sung by|music video|audio song|video song|full song|mp3|ost|soundtrack|track)\b""")
+
+    /** A Google search that's clearly for a song ("kannalane song lyrics") → what's left once the cue words go; else null. */
+    fun songQuery(q: String): String? {
+        if (!songCue.containsMatchIn(q)) return null
+        return q.replace(songCue, " ").replace(Regex("""\s+"""), " ").trim(' ', '-', '|').takeIf { it.length >= 2 }
+    }
+
+    /** A plain search ("pyaar yeh jaane kaisa hai") is a song search only if Gemini's best match is exactly what was searched. */
+    fun searchIsSong(q: String, top: Song): Boolean {
+        val nq = SongFind.norm(q); val nt = SongFind.norm(top.title)
+        return nt.isNotBlank() && (nq == nt || (nt.split(" ").size >= 2 && nq.startsWith("$nt ")) || (nt.split(" ").size >= 3 && nt in nq))
+    }
+
     /** Gemini's answer is this song if the titles share most of their words. */
     fun sameSong(a: Song, b: Song): Boolean {
         val x = SongFind.norm(a.title).split(" ").filter { it.length >= 2 }.toSet()

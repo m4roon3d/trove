@@ -44,3 +44,24 @@ class SongShareTest {
         assertFalse(SongShare.sameSong(Song("Rangeela Re"), Song("Pyaar Yeh Jaane Kaisa Hai")))
     }
 }
+
+class GoogleShareTest {
+    @Test fun readsTheSearch() {
+        assertEquals("kannalane song lyrics", com.keepsakeai.app.capture.LinkContentExtractor.googleQuery("https://www.google.com/search?q=kannalane+song+lyrics&kgmid=/g/11b&hl=en-IN"))
+        assertEquals("tum hi ho", com.keepsakeai.app.capture.LinkContentExtractor.googleQuery("https://www.google.co.in/search?client=ms-android&q=tum%20hi%20ho"))
+        assertNull(com.keepsakeai.app.capture.LinkContentExtractor.googleQuery("https://www.google.com/maps/search/?api=1&query=toit"))
+        assertTrue(com.keepsakeai.app.capture.LinkContentExtractor.isGoogleShortLink("https://share.google/R1Twvi5KvZQGconBT"))
+        assertTrue(com.keepsakeai.app.capture.LinkContentExtractor.isGoogleShortLink("https://search.app/abc123"))
+        assertFalse(com.keepsakeai.app.capture.LinkContentExtractor.isGoogleShortLink("https://maps.app.goo.gl/xyz"))
+    }
+
+    @Test fun songSearches() {
+        assertEquals("kannalane", SongShare.songQuery("kannalane song lyrics"))
+        assertEquals("pyaar yeh jaane kaisa hai rangeela", SongShare.songQuery("pyaar yeh jaane kaisa hai rangeela song"))
+        assertNull(SongShare.songQuery("toit indiranagar timings"))
+        assertTrue(SongShare.searchIsSong("pyaar yeh jaane kaisa hai", Song("Pyaar Yeh Jaane Kaisa Hai")))
+        assertTrue(SongShare.searchIsSong("tum hi ho arijit singh", Song("Tum Hi Ho")))
+        assertFalse(SongShare.searchIsSong("rangeela", Song("Rangeela Re"))) // a film search isn't a song search
+        assertFalse(SongShare.searchIsSong("toit indiranagar", Song("Toit")))
+    }
+}
