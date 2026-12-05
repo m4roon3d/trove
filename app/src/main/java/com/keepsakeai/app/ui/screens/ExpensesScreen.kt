@@ -357,7 +357,7 @@ fun ExpensesScreen(
     }
 
     val refreshing by viewModel.isRefreshing.collectAsState()
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    com.keepsakeai.app.ui.components.TroveRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { viewModel.refreshAll(scanSms = true) },
         modifier = modifier
