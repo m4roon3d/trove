@@ -30,7 +30,7 @@ jobs:
       - name: Download APK
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          tag="${{ inputs.tag }}"; [ -n "$tag" ] || tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName')
+          tag="${{ inputs.tag }}"; [ -n "$tag" ] || tag=$(gh release list --limit 20 --json tagName --jq '[.[] | select(.tagName | startswith("build-"))][0].tagName')
           echo "Showing $tag"; gh release download "$tag" -p '*.apk' -O app.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
