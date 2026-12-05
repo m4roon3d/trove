@@ -295,7 +295,25 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun captureText(text: String, source: CaptureSource = CaptureSource.TEXT_NOTE, url: String? = null, photoUri: String? = null) {
         if (text.isBlank()) return
-        viewModelScope.launch { saveCapture(text, source, url, photoUri) }
+        viewModelScope.launch {
+            // A song shared from Shazam, Spotify, YouTube Music, JioSaavn, Apple Music…: the same card trove's song search makes.
+            if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) {
+                val shared = com.keepsakeai.app.songs.SongShare.detect(text)
+                if (shared != null) {
+                    isCapturing.value = true
+                    statusMessage.value = "Looking up that song…"
+                    val song = runCatching { com.keepsakeai.app.songs.SongShare.resolve(app, shared) }.getOrNull()
+                    isCapturing.value = false
+                    if (song != null) {
+                        val id = com.keepsakeai.app.songs.Songs.save(app, song, "on ${shared.service}", shared.url?.let { shared.service to it })
+                        statusMessage.value = "Saved ${song.title} to listen"
+                        openMemory(id)
+                        return@launch
+                    }
+                }
+            }
+            saveCapture(text, source, url, photoUri)
+        }
     }
 
     private suspend fun saveCapture(

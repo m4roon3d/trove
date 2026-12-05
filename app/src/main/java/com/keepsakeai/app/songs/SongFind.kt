@@ -78,12 +78,13 @@ object SongFind {
         raw.lines().filterNot { l -> linkLine.find(l.trim())?.groupValues?.get(1) in APPS }.joinToString("\n").trimEnd()
 
     /** The card's text: who, what, where it's from, how you found it, and the links. */
-    fun cardText(song: Song, via: String, heardAt: String?): String = buildString {
+    fun cardText(song: Song, via: String, heardAt: String?, shared: Pair<String, String>? = null): String = buildString {
         appendLine(song.label)
         val from = listOf(song.album, song.year, song.language).filter { it.isNotBlank() }.joinToString(" · ")
         if (from.isNotBlank()) appendLine(from)
         appendLine()
         appendLine("Found $via" + (heardAt?.let { ", $it" } ?: ""))
+        shared?.let { (name, url) -> appendLine("[Open in $name]($url)") }
         appendLine()
         links(song).forEach { (name, url) -> appendLine("[$name]($url)") }
     }.trimEnd()
