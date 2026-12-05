@@ -1,0 +1,58 @@
+name: UI screenshot
+
+# Installs a release on an emulator, opens trove and saves screenshots, to check how something looks.
+on:
+  push:
+    paths:
+      - .github/workflows/ui-screenshot.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to show
+        default: ""
+      apk_from_branch_build:
+        description: unused
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Download APK
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag="${{ inputs.tag }}"; [ -n "$tag" ] || tag=$(gh release list --limit 20 --json tagName --jq '[.[] | select(.tagName | startswith("build-"))][0].tagName')
+          echo "Showing $tag"; gh release download "$tag" -p '*.apk' -O app.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            mkdir -p out
+            adb shell wm size 1080x2400; adb shell wm density 440
+            sleep 20; adb shell input keyevent KEYCODE_HOME; sleep 5
+            adb install -r app.apk
+            adb shell pm grant com.keepsakeai.app.debug android.permission.POST_NOTIFICATIONS || true
+            adb shell monkey -p com.keepsakeai.app.debug -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 25
+            adb exec-out screencap -p > out/home.png
+            # Mid pull-to-refresh: drag down slowly and capture while still holding.
+            (adb shell input swipe 540 700 540 1300 3000 &) ; sleep 2.2; adb exec-out screencap -p > out/pull.png; sleep 3
+            adb logcat -d > out/logcat.txt
+      - name: Publish screenshots (a throwaway pre-release, so they can be fetched like the APK)
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release delete "screens-${{ github.run_id }}" --cleanup-tag -y 2>/dev/null || true; gh release create "screens-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" --title "UI screenshots ${{ github.run_id }}" --notes "Temporary" out/*.png
