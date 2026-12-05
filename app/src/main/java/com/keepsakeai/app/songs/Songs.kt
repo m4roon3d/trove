@@ -33,18 +33,25 @@ object Songs {
     }
 
     /** Clip → songs. [humming] tells Gemini it's the user's voice, not a recording. Falls back to a words search on what it heard. */
-    suspend fun identify(app: MindSpaceApp, clip: ByteArray, humming: Boolean): List<Song> {
-        val raw = app.mindPilotClient.findSongByAudio(clip, humming)
+    suspend fun identify(app: MindSpaceApp, clip: ByteArray, humming: Boolean): List<Song> = identifyOrError(app, clip, humming).first
+
+    /** Songs, or why there are none: a Gemini problem is said as such, not as "couldn't place it". */
+    suspend fun identifyOrError(app: MindSpaceApp, clip: ByteArray, humming: Boolean): Pair<List<Song>, String?> {
+        val (raw, error) = app.mindPilotClient.findSongByAudio(clip, humming)
+        if (error != null) return emptyList<Song>() to error
         val songs = SongFind.parse(raw)
-        if (songs.isNotEmpty()) return songs
-        val heard = SongFind.heard(raw) ?: return emptyList()
-        return SongFind.parse(app.mindPilotClient.findSongByWords(heard))
+        if (songs.isNotEmpty()) return songs to null
+        val heard = SongFind.heard(raw) ?: return emptyList<Song>() to null
+        val (raw2, error2) = app.mindPilotClient.findSongByWordsOrError(heard)
+        return SongFind.parse(raw2) to error2
     }
 
     /** Keeps the song: a card in Music, tagged song and "to listen", plus a listen intent. Returns the card's id. */
     suspend fun save(app: MindSpaceApp, song: Song, via: String): Long {
         val dao = app.database.dao()
         val now = System.currentTimeMillis()
+        // Saved already (a double tap, or Save in the notification and in the app): open that one instead.
+        dao.getAllMemories().firstOrNull { SongFind.isSong(it) && it.title == song.label.take(80) }?.let { return it.id }
         val here = runCatching { com.keepsakeai.app.context.DeviceContext.currentLatLng(app) }.getOrNull()
         val day = SimpleDateFormat("d MMM yyyy, h:mm a", Locale.ENGLISH).format(Date(now))
         val place = here?.let { runCatching { com.keepsakeai.app.context.DeviceContext.placeNameAt(app, it.first, it.second) }.getOrNull() }

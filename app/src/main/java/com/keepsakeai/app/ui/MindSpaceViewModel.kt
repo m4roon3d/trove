@@ -476,10 +476,14 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         if (app.apiKeyStore.geminiKey.isBlank()) { songState.value = "none:Add your Gemini key in Settings to search for songs."; return }
         viewModelScope.launch {
             songState.value = "searching"; songResults.value = emptyList(); songVia = "by description"
-            val songs = com.keepsakeai.app.songs.SongFind.parse(app.mindPilotClient.findSongByWords(text.trim()))
+            val (raw, error) = runCatching { app.mindPilotClient.findSongByWordsOrError(text.trim()) }.getOrElse { null to "Something went wrong. Try again." }
+            val songs = com.keepsakeai.app.songs.SongFind.parse(raw)
             songResults.value = songs
-            com.keepsakeai.app.songs.SongStore.saveLast(app, songs)
-            songState.value = if (songs.isEmpty()) "none:Nothing fitted. Try a few more words, the film, or the singer." else "idle"
+            songState.value = when {
+                error != null -> "none:$error"
+                songs.isEmpty() -> "none:Nothing fitted. Try a few more words, the film, or the singer."
+                else -> "idle"
+            }
         }
     }
 
@@ -490,10 +494,16 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             if (bytes == null || bytes.size < 4000) { songState.value = "none:That was too short to hear anything."; return@launch }
             if (app.apiKeyStore.geminiKey.isBlank()) { songState.value = "none:Add your Gemini key in Settings to search for songs."; return@launch }
             songState.value = "searching"; songResults.value = emptyList(); songVia = if (humming) "by humming" else "by listening"
-            val songs = withContext(Dispatchers.IO) { com.keepsakeai.app.songs.Songs.identify(app, bytes, humming) }
+            val (songs, error) = withContext(Dispatchers.IO) {
+                runCatching { com.keepsakeai.app.songs.Songs.identifyOrError(app, bytes, humming) }.getOrElse { emptyList<com.keepsakeai.app.songs.Song>() to "Something went wrong. Try again." }
+            }
             songResults.value = songs
-            com.keepsakeai.app.songs.SongStore.saveLast(app, songs)
-            songState.value = if (songs.isEmpty()) "none:Couldn't place it. Get closer to the speaker, or describe it in words." else "idle"
+            songState.value = when {
+                error != null -> "none:$error"
+                songs.isEmpty() && humming -> "none:Couldn't place the tune. Hum a little longer, or add any words you remember above."
+                songs.isEmpty() -> "none:Couldn't place it. Get closer to the speaker, or describe it in words."
+                else -> "idle"
+            }
         }
     }
 

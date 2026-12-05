@@ -40,16 +40,6 @@ class SongListenService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { finish(); return START_NOT_STICKY }
-            ACTION_SAVE -> {
-                val i = intent.getIntExtra(EXTRA_INDEX, 0)
-                val song = SongStore.last(this).getOrNull(i)
-                if (song != null) scope.launch {
-                    val id = Songs.save(application as MindSpaceApp, song, "by listening")
-                    notify(RESULT_ID, "Saved: ${song.label}", "On your list to listen. Tap to open.", openMemory = id)
-                    stopSelf()
-                } else stopSelf()
-                return START_NOT_STICKY
-            }
         }
         if (recorder != null) return START_NOT_STICKY
         channel(this)
@@ -88,43 +78,29 @@ class SongListenService : Service() {
             val app = application as MindSpaceApp
             val bytes = f?.let { runCatching { it.readBytes() }.getOrNull() }
             f?.delete()
-            val songs = when {
-                bytes == null || bytes.size < 4000 -> null
-                app.apiKeyStore.geminiKey.isBlank() -> { notify(RESULT_ID, "Add your Gemini key", "Song search uses your Gemini key: Settings in trove."); stopSelf(); return@launch }
-                else -> kotlinx.coroutines.withContext(Dispatchers.IO) { Songs.identify(app, bytes, humming = false) }
+            val (songs, error) = when {
+                bytes == null || bytes.size < 4000 -> emptyList<Song>() to null
+                else -> kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching { Songs.identifyOrError(app, bytes, humming = false) }.getOrElse { emptyList<Song>() to "Something went wrong. Try again." }
+                }
             }
-            if (songs.isNullOrEmpty()) {
-                notify(RESULT_ID, "Couldn't place that song", "Try closer to the speaker, or describe it in trove's song search.", openSongs = true)
-            } else {
-                SongStore.saveLast(this@SongListenService, songs)
-                val top = songs.first()
-                notify(RESULT_ID, top.label, listOf(top.album, top.year).filter { it.isNotBlank() }.joinToString(" · ")
-                    .ifBlank { "Best guess" } + if (songs.size > 1) " · ${songs.size - 1} more guess${if (songs.size > 2) "es" else ""}" else "",
-                    openSongs = true, saveAction = true)
+            when {
+                error != null -> notify(RESULT_ID, "Couldn't check that song", error, openSongs = true)
+                songs.isEmpty() -> notify(RESULT_ID, "Couldn't place that song", "Try closer to the speaker, or describe it in trove's song search.", openSongs = true)
+                else -> {
+                    SongStore.saveLast(this@SongListenService, songs)
+                    val top = songs.first()
+                    notify(RESULT_ID, top.label, listOf(top.album, top.year).filter { it.isNotBlank() }.joinToString(" · ")
+                        .ifBlank { "Best guess" } + if (songs.size > 1) " · ${songs.size - 1} more guess${if (songs.size > 2) "es" else ""}" else "",
+                        openSongs = true, save = top)
+                }
             }
             stopSelf()
         }
     }
 
-    private fun notify(id: Int, title: String, text: String, openSongs: Boolean = false, openMemory: Long? = null, saveAction: Boolean = false) {
-        if (!com.keepsakeai.app.notify.Notifier.canNotify(this)) return
-        channel(this)
-        val open = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (openSongs) putExtra(MainActivity.EXTRA_OPEN_OVERLAY, MainActivity.OVERLAY_SONGS)
-            openMemory?.let { putExtra(MainActivity.EXTRA_OPEN_MEMORY, it) }
-        }
-        val b = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_song)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        if (saveAction) b.addAction(0, "Save", PendingIntent.getService(this, 2,
-            Intent(this, SongListenService::class.java).setAction(ACTION_SAVE).putExtra(EXTRA_INDEX, 0),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        runCatching { getSystemService(NotificationManager::class.java).notify(id, b.build()) }
-    }
+    private fun notify(id: Int, title: String, text: String, openSongs: Boolean = false, save: Song? = null) =
+        notifyResult(this, id, title, text, openSongs = openSongs, save = save)
 
     override fun onDestroy() {
         recorder?.let { runCatching { it.stop() }; it.release() }
@@ -136,10 +112,28 @@ class SongListenService : Service() {
     companion object {
         const val CHANNEL = "songs"
         const val ACTION_STOP = "com.keepsakeai.app.songs.STOP"
-        const val ACTION_SAVE = "com.keepsakeai.app.songs.SAVE"
-        const val EXTRA_INDEX = "index"
         private const val LISTEN_ID = 7301
-        private const val RESULT_ID = 7302
+        const val RESULT_ID = 7302
+
+        /** A song notification; with [save], a Save button that carries the song itself (not "the last result"). */
+        fun notifyResult(context: Context, id: Int, title: String, text: String, openSongs: Boolean = false, openMemory: Long? = null, save: Song? = null) {
+            if (!com.keepsakeai.app.notify.Notifier.canNotify(context)) return
+            channel(context)
+            val open = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                if (openSongs) putExtra(MainActivity.EXTRA_OPEN_OVERLAY, MainActivity.OVERLAY_SONGS)
+                openMemory?.let { putExtra(MainActivity.EXTRA_OPEN_MEMORY, it) }
+            }
+            val b = NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_song)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            if (save != null) b.addAction(0, "Save", PendingIntent.getBroadcast(context, save.label.hashCode(),
+                SongSaveReceiver.intent(context, save), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            runCatching { context.getSystemService(NotificationManager::class.java).notify(id, b.build()) }
+        }
 
         fun channel(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
