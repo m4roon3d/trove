@@ -11,6 +11,9 @@ on:
         description: Release to show
         default: ""
 
+permissions:
+  contents: write
+
 jobs:
   shot:
     runs-on: ubuntu-latest
@@ -45,6 +48,7 @@ jobs:
             adb shell monkey -p com.keepsakeai.app.debug -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8
             adb exec-out screencap -p > out/home2.png
             adb logcat -d > out/logcat.txt
-      - uses: actions/upload-artifact@v4
+      - name: Publish screenshots (a throwaway pre-release, so they can be fetched like the APK)
         if: always()
-        with: { name: screenshots, path: out/ }
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "screens-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" --title "UI screenshots ${{ github.run_id }}" --notes "Temporary" out/*.png
