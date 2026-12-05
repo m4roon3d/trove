@@ -47,7 +47,7 @@ object Songs {
     }
 
     /** Keeps the song: a card in Music, tagged song and "to listen", plus a listen intent. Returns the card's id. */
-    suspend fun save(app: MindSpaceApp, song: Song, via: String): Long {
+    suspend fun save(app: MindSpaceApp, song: Song, via: String, shared: Pair<String, String>? = null): Long {
         val dao = app.database.dao()
         val now = System.currentTimeMillis()
         // Saved already (a double tap, or Save in the notification and in the app): open that one instead.
@@ -58,7 +58,7 @@ object Songs {
         val id = dao.insertMemory(
             MemoryEntity(
                 title = song.label.take(80),
-                rawContent = SongFind.cardText(song, via, listOfNotNull(place?.let { "near $it" }, "on $day").joinToString(", ")),
+                rawContent = SongFind.cardText(song, via, listOfNotNull(place?.let { "near $it" }, "on $day").joinToString(", "), shared),
                 aiSummary = SongFind.summary(song, via),
                 collectionName = SongFind.COLLECTION,
                 source = CaptureSource.TEXT_NOTE,
