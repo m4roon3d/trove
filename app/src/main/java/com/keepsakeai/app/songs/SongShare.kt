@@ -45,7 +45,11 @@ object SongShare {
             ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }?.replace('-', ' ')?.replace('_', ' ')?.trim()?.takeIf { it.isNotBlank() }
         return when (svc) {
             "Shazam" -> shazamText.find(text)?.let { Shared(svc, link, it.groupValues[1].trim().trim('"', '“', '”'), it.groupValues[2].trim()) }
-                ?: link?.takeIf { "/track/" in path || "/song/" in path }?.let { Shared(svc, it, slug("track") ?: slug("song")) }
+                ?: link?.takeIf { "/track/" in path || "/song/" in path }?.let {
+                    // shazam.com/track/<id>/<name-slug>: the name is the last part; a bare id leaves the lookup to the link.
+                    val last = path.trimEnd('/').substringAfterLast('/').replace('-', ' ').trim()
+                    Shared(svc, it, last.takeIf { n -> n.isNotBlank() && !n.all(Char::isDigit) })
+                }
             "Spotify" -> if ("/track/" in path || link!!.contains("spotify.link")) Shared(svc, link, titleBeforeLink(text)) else null
             "YouTube Music" -> if (path.startsWith("/watch")) Shared(svc, link, titleBeforeLink(text)) else null
             "JioSaavn" -> slug("song")?.let { Shared(svc, link, it) }

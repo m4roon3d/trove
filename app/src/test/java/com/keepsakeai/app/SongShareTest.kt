@@ -15,8 +15,8 @@ class SongShareTest {
         assertEquals("Pyaar Yeh Jaane Kaisa Hai", s.title)
         assertEquals("Suresh Wadkar & Kavita Krishnamurthy", s.artist)
         assertEquals("https://www.shazam.com/track/53182343/pyaar-yeh-jaane-kaisa-hai", s.url)
-        val linkOnly = SongShare.detect("https://www.shazam.com/song/1440841545/tum-hi-ho")!!
-        assertEquals("1440841545", linkOnly.title) // the id; Gemini or the slug fills in the rest
+        assertEquals("tum hi ho", SongShare.detect("https://www.shazam.com/song/1440841545/tum-hi-ho")!!.title)
+        assertNull(SongShare.detect("https://www.shazam.com/track/53182343")!!.title) // bare id: looked up by link
     }
 
     @Test fun otherServices() {
