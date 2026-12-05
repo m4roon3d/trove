@@ -84,7 +84,7 @@ object SongFind {
         if (from.isNotBlank()) appendLine(from)
         appendLine()
         appendLine("Found $via" + (heardAt?.let { ", $it" } ?: ""))
-        shared?.let { (name, url) -> appendLine("[Open in $name]($url)") }
+        shared?.let { (name, url) -> appendLine(if (name.startsWith("Open")) "[$name]($url)" else "[Open in $name]($url)") }
         appendLine()
         links(song).forEach { (name, url) -> appendLine("[$name]($url)") }
     }.trimEnd()

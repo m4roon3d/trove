@@ -320,7 +320,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                         openMemory(id)
                         return@launch
                     }
-                    if (q != null) { saveCapture("Google search: $q\n$target", source, target, photoUri); return@launch }
+                    if (q != null) { saveCaptureAsSongIfItIs("Google search: $q\n$target", source, target, photoUri, shared = "Google" to target); return@launch }
                 }
                 val shared = com.keepsakeai.app.songs.SongShare.detect(text)
                 if (shared != null) {
@@ -336,8 +336,26 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
             }
-            saveCapture(text, source, url, photoUri)
+            if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) saveCaptureAsSongIfItIs(text, source, url, photoUri)
+            else saveCapture(text, source, url, photoUri)
         }
+    }
+
+    /**
+     * Saves a share as usual; then, if what was saved is about one song, swaps it for a song card, so a song looks the
+     * same however it arrived (trove's song search, Shazam, a music app, Google, a friend's message).
+     */
+    private suspend fun saveCaptureAsSongIfItIs(text: String, source: CaptureSource, url: String?, photoUri: String?, shared: Pair<String, String>? = null) {
+        val saved = saveCaptureResult(text, source, url, photoUri) ?: return
+        val a = saved.analyzed
+        val song = runCatching {
+            com.keepsakeai.app.songs.SongShare.fromCapture(app, text, a.title, a.summary, a.tags.joinToString(","))
+        }.getOrNull() ?: return
+        val link = shared ?: com.keepsakeai.app.capture.LinkContentExtractor.extractFirstUrl(text)?.let { "Open the shared link" to it }
+        val id = com.keepsakeai.app.songs.Songs.save(app, song, "shared with trove", link)
+        saved.memoryId?.let { old -> dao.getMemoryById(old)?.let { m -> if (m.id != id) { dao.deleteMemory(m); entityStore.forgetMemory(m.id) } } }
+        statusMessage.value = "Saved ${song.title} to listen"
+        openMemory(id)
     }
 
     private suspend fun saveCapture(

@@ -65,3 +65,13 @@ class GoogleShareTest {
         assertFalse(SongShare.searchIsSong("toit indiranagar", Song("Toit")))
     }
 }
+
+class AnyShareSongTest {
+    @Test fun spotsMusicAndChecksTheSongIsNamed() {
+        assertTrue(SongShare.aboutMusic("", "Pyaar Yeh Jaane Kaisa Hai", "A romantic Hindi film song from Rangeela", "music,bollywood"))
+        assertFalse(SongShare.aboutMusic("Dinner at Toit", "Toit Brewpub", "A brewpub in Indiranagar", "food"))
+        val s = Song("Pyaar Yeh Jaane Kaisa Hai", "Suresh Wadkar")
+        assertTrue(SongShare.mentioned(s, "Google search: pyaar yeh jaane kaisa hai lyrics"))
+        assertFalse(SongShare.mentioned(Song("Rangeela Re"), "Google search: rangeela movie songs"))
+    }
+}

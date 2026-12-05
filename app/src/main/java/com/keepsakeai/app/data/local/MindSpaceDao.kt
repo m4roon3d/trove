@@ -33,6 +33,9 @@ interface MindSpaceDao {
     @Query("SELECT * FROM memories WHERE id = :id")
     fun observeMemory(id: Long): Flow<MemoryEntity?>
 
+    @Query("SELECT * FROM memories WHERE id = :id")
+    suspend fun getMemoryById(id: Long): MemoryEntity?
+
     @androidx.room.Update
     suspend fun updateMemory(memory: MemoryEntity)
 
