@@ -55,4 +55,4 @@ jobs:
       - name: Publish screenshots (a throwaway pre-release, so they can be fetched like the APK)
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "screens-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" --title "UI screenshots ${{ github.run_id }}" --notes "Temporary" out/*.png
+        run: gh release delete "screens-${{ github.run_id }}" --cleanup-tag -y 2>/dev/null; gh release create "screens-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" --title "UI screenshots ${{ github.run_id }}" --notes "Temporary" out/*.png
