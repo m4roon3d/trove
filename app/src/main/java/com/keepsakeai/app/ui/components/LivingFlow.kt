@@ -313,20 +313,20 @@ private fun EngravedRim(text: String, modifier: Modifier) {
             // arcTo keeps that direction; addArc with a negative sweep doesn't, which put the word up the side.
             arcTo(android.graphics.RectF(center.x - r, center.y - r, center.x + r, center.y + r), 160f, -140f, true)
         }
-        val len = android.graphics.PathMeasure(path, false).length
         fun paint(color: Int) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             textSize = textPx
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             letterSpacing = 0.18f
+            // Centred on the arc by Android itself (so no extra offset along the path).
             textAlign = android.graphics.Paint.Align.CENTER
         }
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             val lift = textPx * 0.07f
-            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f - lift, paint(android.graphics.Color.argb(110, 0, 0, 0)))   // shadow in the cut
-            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f + lift, paint(android.graphics.Color.argb(90, 255, 255, 255))) // light on the lower lip
-            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f, paint(android.graphics.Color.argb(225, 255, 255, 255)))
+            nc.drawTextOnPath(text, path, 0f, textPx * 0.35f - lift, paint(android.graphics.Color.argb(110, 0, 0, 0)))   // shadow in the cut
+            nc.drawTextOnPath(text, path, 0f, textPx * 0.35f + lift, paint(android.graphics.Color.argb(90, 255, 255, 255))) // light on the lower lip
+            nc.drawTextOnPath(text, path, 0f, textPx * 0.35f, paint(android.graphics.Color.argb(225, 255, 255, 255)))
         }
     }
 }

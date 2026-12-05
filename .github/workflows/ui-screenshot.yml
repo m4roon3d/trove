@@ -44,6 +44,7 @@ jobs:
           script: |
             mkdir -p out
             adb shell wm size 1080x2400; adb shell wm density 440
+            sleep 20; adb shell input keyevent KEYCODE_HOME; sleep 5
             adb install -r app.apk
             adb shell pm grant com.keepsakeai.app.debug android.permission.POST_NOTIFICATIONS || true
             adb shell monkey -p com.keepsakeai.app.debug -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 25
