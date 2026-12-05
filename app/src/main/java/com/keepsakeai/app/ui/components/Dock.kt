@@ -157,7 +157,8 @@ fun FloatingDock(
                 icon = Icons.Rounded.AutoAwesome,
                 contentDescription = "Ask trove Pilot",
                 onClick = { onSelect(MainActivity.TAB_PILOT) },
-                size = 60.dp
+                size = 60.dp,
+                engrave = "trove"
             )
         }
     }

@@ -1,5 +1,9 @@
 package com.keepsakeai.app.ui.components
 
+import androidx.compose.ui.graphics.nativeCanvas
+
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -265,6 +269,8 @@ fun AuroraOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 58.dp,
+    /** A word engraved along the button's lower rim (the app's name on the Pilot button). */
+    engrave: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(modifier = modifier.springPress(interaction), contentAlignment = Alignment.Center) {
@@ -283,7 +289,43 @@ fun AuroraOrb(
                 .clickable(interaction, null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+            if (engrave == null) Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+            else {
+                Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(size * 0.36f).offset(y = -(size * 0.06f)))
+                EngravedRim(engrave, Modifier.matchParentSize())
+            }
+        }
+    }
+}
+
+/**
+ * Text cut into the bottom of a round button: drawn along the rim, with a dark edge above and a light edge below,
+ * the way an engraving catches the light.
+ */
+@Composable
+private fun EngravedRim(text: String, modifier: Modifier) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.foundation.Canvas(modifier) {
+        val textPx = with(density) { (size.minDimension / 6.4f).toSp().toPx() }
+        val r = size.minDimension / 2f - textPx * 1.05f
+        val path = android.graphics.Path().apply {
+            // The lower arc, left to right, so the letters stand upright inside the rim.
+            addArc(center.x - r, center.y - r, center.x + r, center.y + r, 160f, -140f)
+        }
+        val len = android.graphics.PathMeasure(path, false).length
+        fun paint(color: Int) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textSize = textPx
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.18f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            val lift = textPx * 0.07f
+            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f - lift, paint(android.graphics.Color.argb(110, 0, 0, 0)))   // shadow in the cut
+            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f + lift, paint(android.graphics.Color.argb(90, 255, 255, 255))) // light on the lower lip
+            nc.drawTextOnPath(text, path, len / 2f, textPx * 0.35f, paint(android.graphics.Color.argb(225, 255, 255, 255)))
         }
     }
 }

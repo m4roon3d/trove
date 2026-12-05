@@ -200,7 +200,7 @@ fun HomeFeedScreen(
     val openTodos = todos.count { !it.done }
     val dueToday = todos.count { !it.done && it.due != null && it.due < com.keepsakeai.app.ui.spend.startOfDay(System.currentTimeMillis()) + com.keepsakeai.app.ui.spend.DAY }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    com.keepsakeai.app.ui.components.TroveRefreshBox(
         isRefreshing = refreshing,
         onRefresh = { viewModel.refreshAll() },
         modifier = modifier
