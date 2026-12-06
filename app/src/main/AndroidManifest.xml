@@ -42,10 +42,12 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:targetApi="35">
 
+        <!-- singleTask: one trove, ever. With singleTop each share from another app opened a fresh copy of trove
+             inside that app's task, and those copies piled up in recents / the task manager. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
