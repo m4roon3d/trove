@@ -980,8 +980,12 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     val isScanningSms = MutableStateFlow(false)
 
-    /** Replays the SMS inbox for the last [days] days into the Pending approval queue, skipping anything already seen. */
-    fun scanSmsInboxForUpi(days: Int = 30) {
+    /**
+     * Replays the SMS inbox for the last [days] days into the Pending approval queue, skipping anything already seen.
+     * [recover]: bring back payments that were cleared or dismissed from the queue (they're skipped otherwise); anything
+     * already approved, or still waiting, is still skipped.
+     */
+    fun scanSmsInboxForUpi(days: Int = 30, recover: Boolean = false) {
         if (isScanningSms.value) return
         viewModelScope.launch {
             isScanningSms.value = true
@@ -998,7 +1002,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             var filedAsTransfers = 0
             scan.debits.forEach { sd ->
                 val item = sd.item
-                if (upiKey(item) in dismissed || guard.seenMessage(item.rawMessage, item.receivedAt, exactTime = true)) return@forEach
+                if (!recover && (upiKey(item) in dismissed || guard.seenMessage(item.rawMessage, item.receivedAt, exactTime = true))) return@forEach
                 val verdict = guard.verdict(item.amount, item.utrRef, item.receivedAt, item.rawMessage, merchant = item.merchant, source = item.bankOrApp)
                 if (verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.SAME) { guard.nameGenericCopy(item); return@forEach }
                 val maybe = verdict == com.keepsakeai.app.finance.DupeCheck.Verdict.MAYBE
@@ -1022,10 +1026,14 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 dao.insertPendingUpi(aiCats[item.merchant]?.let { item.copy(suggestedCategory = it) } ?: item)
                 added++
             }
+            // Brought back: no longer dismissed, so they stay in the queue.
+            if (recover && fresh.isNotEmpty()) forgetDismissed(fresh.map(::upiKey).toSet())
             isScanningSms.value = false
             refreshWidget()
             val transferNote = if (filedAsTransfers > 0) "$filedAsTransfers moved to transfers" else ""
             statusMessage.value = when {
+                recover && added > 0 -> "Brought back $added payment${if (added > 1) "s" else ""} to review"
+                recover -> "Nothing to bring back: every payment in your messages is already approved or waiting"
                 found.isEmpty() -> "No UPI payments found in the last $days days"
                 added == 0 && filedAsTransfers == 0 -> "All ${found.size} payments already imported"
                 added == 0 -> "Nothing new to review. $transferNote"
@@ -1049,11 +1057,56 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** When the review queue was last cleared, while it can still be undone; 0 when there's nothing to undo. */
+    val lastClearedAt = MutableStateFlow(clearedSnapshotAt())
+
+    private fun clearedPrefs() = app.getSharedPreferences("upi_prefs", android.content.Context.MODE_PRIVATE)
+
+    private fun clearedSnapshotAt(): Long =
+        clearedPrefs().getLong("cleared_at", 0L).takeIf { System.currentTimeMillis() - it < 14L * 24 * 60 * 60 * 1000 } ?: 0L
+
+    /** Clears the review queue, keeping a copy for 14 days so it can be undone. */
     fun clearPendingUpi() {
         viewModelScope.launch {
-            pendingUpi.value.forEach { rememberDismissed(it) }
+            val items = pendingUpi.value
+            if (items.isEmpty()) return@launch
+            val arr = org.json.JSONArray(items.map { p ->
+                org.json.JSONObject().put("merchant", p.merchant).put("amount", p.amount).put("currency", p.currency)
+                    .put("category", p.suggestedCategory).put("source", p.bankOrApp).put("utr", p.utrRef ?: "")
+                    .put("raw", p.rawMessage).put("at", p.receivedAt).put("type", p.type)
+            })
+            clearedPrefs().edit().putString("cleared", arr.toString()).putLong("cleared_at", System.currentTimeMillis()).apply()
+            items.forEach { rememberDismissed(it) }
             dao.clearPendingUpi()
+            lastClearedAt.value = clearedSnapshotAt()
+            statusMessage.value = "Cleared ${items.size} to review · you can undo this in Spend"
         }
+    }
+
+    /** Puts the last cleared queue back, exactly as it was. */
+    fun undoClearPendingUpi() {
+        viewModelScope.launch {
+            val arr = runCatching { org.json.JSONArray(clearedPrefs().getString("cleared", "[]")) }.getOrNull() ?: return@launch
+            val waiting = pendingUpi.value.map(::upiKey).toSet()
+            val items = (0 until arr.length()).map { arr.getJSONObject(it) }.map { o ->
+                PendingUpiTransactionEntity(
+                    merchant = o.getString("merchant"), amount = o.getDouble("amount"), currency = o.optString("currency", "INR"),
+                    suggestedCategory = o.optString("category", "Other"), bankOrApp = o.optString("source"),
+                    utrRef = o.optString("utr").ifBlank { null }, rawMessage = o.optString("raw"),
+                    receivedAt = o.getLong("at"), type = o.optString("type", TxnType.EXPENSE),
+                )
+            }.filterNot { upiKey(it) in waiting }
+            items.forEach { dao.insertPendingUpi(it) }
+            forgetDismissed(items.map(::upiKey).toSet())
+            clearedPrefs().edit().remove("cleared").remove("cleared_at").apply()
+            lastClearedAt.value = 0L
+            refreshWidget()
+            statusMessage.value = "Brought back ${items.size} payment${if (items.size == 1) "" else "s"} to review"
+        }
+    }
+
+    private fun forgetDismissed(keys: Set<String>) {
+        clearedPrefs().edit().putStringSet("dismissed", dismissedUpiKeys() - keys).apply()
     }
 
     /** Move a payment out of spending (or back in). The change sticks; transfers stay listed under Transfers. */

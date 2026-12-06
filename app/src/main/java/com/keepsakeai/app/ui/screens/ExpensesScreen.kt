@@ -419,6 +419,10 @@ fun ExpensesScreen(
                         onTidy = {
                             if (hasSmsPermission(context)) viewModel.startCleanup(smsDays)
                             else smsPermission.launch(Manifest.permission.READ_SMS)
+                        },
+                        onRecover = {
+                            if (hasSmsPermission(context)) viewModel.scanSmsInboxForUpi(smsDays, recover = true)
+                            else smsPermission.launch(Manifest.permission.READ_SMS)
                         }
                     )
                 }
@@ -427,6 +431,21 @@ fun ExpensesScreen(
 
         if (pendingUpi.isNotEmpty()) {
             item { PendingCard(viewModel, currencyFallback = currency) }
+        }
+        // Cleared the review list by mistake: one tap puts it back (for 14 days).
+        item {
+            val clearedAt by viewModel.lastClearedAt.collectAsState()
+            if (clearedAt > 0) GlassCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Review list cleared", style = MaterialTheme.typography.titleSmall, color = LocalFlow.current.text)
+                        Text("on " + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(clearedAt)),
+                            fontSize = Ts.meta, color = LocalFlow.current.muted)
+                    }
+                    Text("undo", color = Flow.Emerald, fontWeight = FontWeight.SemiBold, fontSize = Ts.title,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { viewModel.undoClearPendingUpi() }.padding(Gap.s))
+                }
+            }
         }
 
         item { OwedCard(currency) }
@@ -861,7 +880,7 @@ private fun ImportCard(
     smsDays: Int, onDays: (Int) -> Unit,
     scanning: Boolean, blocked: Boolean, canRemove: Boolean,
     onScan: () -> Unit, onOpenAppInfo: () -> Unit, onRemoveAll: () -> Unit,
-    cleaning: Boolean = false, onTidy: () -> Unit = {},
+    cleaning: Boolean = false, onTidy: () -> Unit = {}, onRecover: () -> Unit = {},
 ) {
     val c = LocalFlow.current
     GlassCard(Modifier.fillMaxWidth()) {
@@ -890,6 +909,11 @@ private fun ImportCard(
             if (cleaning) "Tidying up…" else "Tidy up: find duplicates and transfers",
             fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo,
             modifier = Modifier.padding(top = Gap.s).clip(RoundedCornerShape(50)).clickable(enabled = !cleaning, onClick = onTidy).padding(horizontal = Gap.s, vertical = Gap.s)
+        )
+        Text(
+            "Bring back cleared payments: re-reads your messages for ones you cleared or dismissed",
+            fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Emerald,
+            modifier = Modifier.padding(top = Gap.s).clip(RoundedCornerShape(50)).clickable(enabled = !scanning, onClick = onRecover).padding(horizontal = Gap.s, vertical = Gap.s)
         )
         if (canRemove) {
             Text(
@@ -973,9 +997,17 @@ private fun PendingCard(viewModel: MindSpaceViewModel, currencyFallback: String)
                 )
                 Icon(Icons.Rounded.ExpandMore, null, tint = Flow.Amber, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
             }
+            var confirmClear by remember { mutableStateOf(false) }
             Text(
                 "clear", color = c.soft, fontWeight = FontWeight.SemiBold, fontSize = Ts.title,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { viewModel.clearPendingUpi() }.padding(Gap.s)
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { confirmClear = true }.padding(Gap.s)
+            )
+            if (confirmClear) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("Clear ${pendingUpi.size} to review?") },
+                text = { Text("They won't be added to your spends. You can undo this for 14 days.") },
+                confirmButton = { TextButton(onClick = { viewModel.clearPendingUpi(); confirmClear = false }) { Text("Clear", color = Flow.Rose) } },
+                dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Keep them") } }
             )
             Text(
                 "approve all", color = Flow.Emerald, fontWeight = FontWeight.SemiBold, fontSize = Ts.title,
