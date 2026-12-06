@@ -104,7 +104,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         locked.value = SecurityPrefs(this).appLock
-        handleIncomingIntent(intent)
+        // Only on a fresh start: after rotation or a theme change the same share would otherwise be saved twice.
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
         enableEdgeToEdge()
 
