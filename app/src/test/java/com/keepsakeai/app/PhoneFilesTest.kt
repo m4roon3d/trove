@@ -99,7 +99,7 @@ class PhoneFilesTest {
     }
 
     @Test fun busyEveningIsAnEvent() {
-        val evening = (0 until 14).map { i -> file("e$i.jpg", at(2026, 11, 8, 19, i * 5), ll = blr, place = "Jayanagar, Bengaluru") }
+        val evening = (0 until 14).map { i -> file("e$i.jpg", at(2026, 11, 8, 19) + i * 300_000L, ll = blr, place = "Jayanagar, Bengaluru") }
         val albums = PhoneAlbums.build(evening, emptyList(), zone)
         val e = albums.single { it.type == PhoneAlbums.Type.EVENT }
         assertEquals("Diwali", e.title) // 8 Nov 2026 falls in the Diwali dates
