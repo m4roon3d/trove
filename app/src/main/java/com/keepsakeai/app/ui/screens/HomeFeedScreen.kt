@@ -343,9 +343,14 @@ fun HomeFeedScreen(
             val upcoming = reminders.filter { it.isUpcoming() && com.keepsakeai.app.expiry.Expiries.showOnHome(it, System.currentTimeMillis()) }.sortedBy { it.atMillis }.take(3)
             val nowMs = System.currentTimeMillis()
             val dayStart = com.keepsakeai.app.ui.spend.startOfDay(nowMs)
-            val nextEvent = calendarEvents.firstOrNull { it.end > nowMs && !(it.allDay && it.begin < dayStart) }
+            // Calendar events trove can't tick off itself: skip ones already done (to-do ticked, reminder dismissed, bill paid).
+            val doneThings = todos.filter { it.done }.map { com.keepsakeai.app.calendar.SettledEvents.Done(it.text, it.doneAt ?: it.due ?: it.createdAt) } +
+                reminders.filter { it.status == "dismissed" }.map { com.keepsakeai.app.calendar.SettledEvents.Done(it.title, it.atMillis) }
+            val paid = expenses.filter { it.timestamp > nowMs - 10 * com.keepsakeai.app.ui.spend.DAY }.map { it.merchant to it.timestamp }
+            val openEvents = calendarEvents.filterNot { com.keepsakeai.app.calendar.SettledEvents.isSettled(it, doneThings, paid) }
+            val nextEvent = openEvents.firstOrNull { it.end > nowMs && !(it.allDay && it.begin < dayStart) }
             // Rest of today, or tomorrow morning once the evening sets in.
-            val calendarSoon = calendarEvents.filter { e ->
+            val calendarSoon = openEvents.filter { e ->
                 e.end > nowMs && (e.begin < dayStart + 24L * 60 * 60 * 1000 ||
                     (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 18 && e.begin < dayStart + 36L * 60 * 60 * 1000))
             }.take(4)

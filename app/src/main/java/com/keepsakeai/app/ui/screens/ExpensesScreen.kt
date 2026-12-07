@@ -450,19 +450,6 @@ fun ExpensesScreen(
 
         item { OwedCard(currency) }
 
-        if (investments.isNotEmpty()) {
-            item {
-                ExcludedCard(
-                    "${investments.size} investment${if (investments.size == 1) "" else "s"} · ${money(currency, investments.sumOf { it.amount })} · excluded",
-                    investments, currency, Flow.Purple, "not an investment"
-                ) { viewModel.setExpenseInvestment(it, false) }
-            }
-        }
-
-        if (transfers.isNotEmpty()) {
-            item { TransfersCard(transfers, viewModel, currency) }
-        }
-
         // Period
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
@@ -550,6 +537,17 @@ fun ExpensesScreen(
                         } else { moneyPrefs.renewalReminders = true; remindersOn = true }
                     },
                     onTap = { s -> filter = SpendFilter(merchant = s.name); period = SpendPeriod.ALL; groupBy = GroupBy.DAY }
+                )
+            }
+        }
+
+        // Investments and transfers between your own accounts: one quiet card under the spend summary, not above it.
+        if (investments.isNotEmpty() || transfers.isNotEmpty()) {
+            item {
+                NotSpendingCard(
+                    investments, transfers, currency,
+                    onNotInvestment = { viewModel.setExpenseInvestment(it, false) },
+                    onNotTransfer = { viewModel.setExpenseTransfer(it, false) }
                 )
             }
         }
@@ -924,50 +922,59 @@ private fun ImportCard(
     }
 }
 
-/** Payments that only moved between the user's own accounts: listed here, left out of every spending total. */
+/**
+ * Money that moved but wasn't spent: investments and transfers between your own accounts. Folded by default;
+ * open it to see each one, with a way to count it as spending again.
+ */
 @Composable
-private fun TransfersCard(transfers: List<ExpenseEntity>, viewModel: MindSpaceViewModel, currency: String) =
-    ExcludedCard("${transfers.size} transfers between your accounts · excluded", transfers, currency, null, "not a transfer") {
-        viewModel.setExpenseTransfer(it, false)
-    }
-
-/** A folded list of payments kept out of spending (transfers, investments), each with a way to put it back. */
-@Composable
-private fun ExcludedCard(
-    heading: String,
+private fun NotSpendingCard(
+    investments: List<ExpenseEntity>,
     transfers: List<ExpenseEntity>,
     currency: String,
-    accent: Color?,
+    onNotInvestment: (ExpenseEntity) -> Unit,
+    onNotTransfer: (ExpenseEntity) -> Unit,
+) {
+    val c = LocalFlow.current
+    var open by remember { mutableStateOf(false) }
+    val summary = listOfNotNull(
+        investments.takeIf { it.isNotEmpty() }?.let { "invested ${money(currency, it.sumOf { e -> e.amount })}" },
+        transfers.takeIf { it.isNotEmpty() }?.let { "${it.size} own-account transfer${if (it.size == 1) "" else "s"}" },
+    ).joinToString(" · ")
+    GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(Gap.l)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("not counted as spending", style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text(summary, fontSize = Ts.meta, color = c.muted)
+            }
+            Icon(Icons.Rounded.ExpandMore, null, tint = c.muted, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
+        }
+        if (open) {
+            if (investments.isNotEmpty()) MovedList("investments", investments, currency, "count as spend", onNotInvestment)
+            if (transfers.isNotEmpty()) MovedList("between your accounts", transfers, currency, "count as spend", onNotTransfer)
+        }
+    }
+}
+
+@Composable
+private fun MovedList(
+    label: String,
+    items: List<ExpenseEntity>,
+    currency: String,
     undoLabel: String,
     onUndo: (ExpenseEntity) -> Unit,
 ) {
     val c = LocalFlow.current
-    var open by remember { mutableStateOf(false) }
-    GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(Gap.l)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            if (accent != null) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Spacer(Modifier.width(Gap.s))
+    Text(label.uppercase(), fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(top = Gap.m))
+    items.take(40).forEach { t ->
+        Row(Modifier.fillMaxWidth().padding(top = Gap.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(t.merchant, color = c.text, fontSize = Ts.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${money(t.currency.ifBlank { currency }, t.amount)} · ${dayLabel(startOfDay(t.timestamp))}", fontSize = Ts.meta, color = c.muted)
             }
             Text(
-                heading,
-                style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f)
+                undoLabel, color = Flow.Emerald, fontWeight = FontWeight.SemiBold, fontSize = Ts.meta,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onUndo(t) }.padding(Gap.s)
             )
-            Icon(Icons.Rounded.ExpandMore, null, tint = c.muted, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
-        }
-        if (open) {
-            transfers.take(40).forEach { t ->
-                Row(Modifier.fillMaxWidth().padding(top = Gap.s), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.merchant, color = c.text, fontSize = Ts.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${money(t.currency.ifBlank { currency }, t.amount)} · ${dayLabel(startOfDay(t.timestamp))}", fontSize = Ts.meta, color = c.muted)
-                    }
-                    Text(
-                        undoLabel, color = Flow.Emerald, fontWeight = FontWeight.SemiBold, fontSize = Ts.meta,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onUndo(t) }.padding(Gap.s)
-                    )
-                }
-            }
         }
     }
 }
