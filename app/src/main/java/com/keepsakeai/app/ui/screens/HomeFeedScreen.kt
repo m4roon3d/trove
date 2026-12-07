@@ -393,6 +393,10 @@ fun HomeFeedScreen(
                     } else viewModel.scheduleReminder(r)
                 }, onDismiss = { viewModel.dismissReminder(r) })
             }
+            // A clear way into the phone hub (the "on phone" chip stays too).
+            item(key = "phone_explore", span = StaggeredGridItemSpan.FullLine) {
+                PhoneHomeCard(viewModel, onOpen = { hubView = HubView.PHONE }, modifier = Modifier.animateItem())
+            }
             val dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
             if (dow == java.util.Calendar.SUNDAY || dow == java.util.Calendar.MONDAY) {
                 item(span = StaggeredGridItemSpan.FullLine) {
