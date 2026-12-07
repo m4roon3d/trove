@@ -165,7 +165,7 @@ fun OnThisDayCard(memories: List<MemoryEntity>, expenses: List<ExpenseEntity>, o
 // ── Reminders found in captures ──────────────────────────────────────
 
 @Composable
-fun ReminderSuggestionCard(r: KeepReminder, onRemind: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun ReminderSuggestionCard(r: KeepReminder, onRemind: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier, inCalendar: Boolean = false) {
     val c = LocalFlow.current
     val context = LocalContext.current
     val whenText = SimpleDateFormat(if (r.hasTime) "EEE d MMM, h:mm a" else "EEE d MMM", Locale.ENGLISH).format(Date(r.atMillis))
@@ -192,7 +192,8 @@ fun ReminderSuggestionCard(r: KeepReminder, onRemind: () -> Unit, onDismiss: () 
                 GradientButton("remind me", onClick = onRemind)
             }
             Spacer(Modifier.width(Gap.s))
-            Text(
+            if (inCalendar) Text("in calendar ✓", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(Gap.s))
+            else Text(
                 "add to calendar", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
                     val i = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)

@@ -60,13 +60,16 @@ object IntentActions {
             if (recorded != null && kind?.hasDue == true) recorded.dueAt?.let { due ->
                 runCatching {
                     val r = com.keepsakeai.app.data.preferences.KeepReminder(
-                        id = now + recorded.id, title = "${kind.label.replaceFirstChar { it.uppercase() }}: ${i.subject}".take(60),
+                        id = now + recorded.id, title = "${kind.label.replaceFirstChar { it.uppercase() }} ${i.subject}".take(60),
                         atMillis = due, kind = "task", memoryId = memoryId, status = "scheduled", hasTime = false
                     )
                     val store = com.keepsakeai.app.data.preferences.ReminderStore(app)
-                    store.add(r)
-                    val at = com.keepsakeai.app.worker.ReminderWorker.schedule(app, r).first()
-                    store.update(r.id) { it.copy(notifyAt = at) }
+                    // Already reminding you about this (another SMS or email for the same bill)? Leave it at one.
+                    val kept = store.add(r)
+                    if (kept.id == r.id) {
+                        val at = com.keepsakeai.app.worker.ReminderWorker.schedule(app, r).first()
+                        store.update(r.id) { it.copy(notifyAt = at) }
+                    }
                 }
             }
             runCatching {

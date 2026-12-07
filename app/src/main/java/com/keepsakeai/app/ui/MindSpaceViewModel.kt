@@ -458,9 +458,10 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deleteTodo(id: Long) {
+        val gone = todos.value.firstOrNull { it.id == id }
         todoStore.remove(id)
         todos.value = todoStore.all()
-        silenceTodoReminder(id)
+        silenceTodoReminder(id, gone)
     }
 
     fun setTodoDue(id: Long, due: Long?) {
@@ -479,12 +480,23 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /** Ticked off or deleted: no more nudges, and any already showing go away. */
-    private fun silenceTodoReminder(id: Long) {
+    private fun silenceTodoReminder(id: Long, todo: com.keepsakeai.app.data.preferences.Todo? = todos.value.firstOrNull { it.id == id }) {
         com.keepsakeai.app.worker.ReminderWorker.stop(app, id)
-        if (reminderStore.all().any { it.id == id && it.status != "dismissed" }) {
-            reminderStore.update(id) { it.copy(status = "dismissed", notifyAt = 0L) }
-            reminders.value = reminderStore.all()
+        // Its own reminder, plus any found elsewhere for the same thing on the same day (the bank's SMS, the email).
+        val own = reminderStore.all().firstOrNull { it.id == id }
+        val probe = own ?: todo?.let { t -> t.due?.let { KeepReminder(id = id, title = t.text, atMillis = it, kind = "due", memoryId = 0L) } }
+        dismissWithTwins(id, probe)
+    }
+
+    /** Dismisses reminder [id] and its live twins, stopping their nudges and clearing what's already showing. */
+    private fun dismissWithTwins(id: Long, probe: KeepReminder?) {
+        val live = probe?.copy(status = "suggested")
+        val ids = reminderStore.all().filter { it.status != "dismissed" && (it.id == id || (live != null && com.keepsakeai.app.data.preferences.ReminderTwins.twins(it, live))) }.map { it.id }
+        ids.forEach { rid ->
+            com.keepsakeai.app.worker.ReminderWorker.stop(app, rid)
+            reminderStore.update(rid) { it.copy(status = "dismissed", notifyAt = 0L) }
         }
+        if (ids.isNotEmpty()) reminders.value = reminderStore.all()
     }
 
     /** Un-ticked: bring its reminder back if it had one and the date is still ahead. */
@@ -502,7 +514,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun remindTodo(t: com.keepsakeai.app.data.preferences.Todo) {
         val due = t.due ?: return
         val r = KeepReminder(id = t.id, title = t.text, atMillis = due, kind = "due", memoryId = t.memoryId ?: 0L, hasTime = false)
-        reminderStore.add(r)
+        // The to-do's own reminder takes over from any found for the same thing, so it buzzes once and goes quiet when ticked off.
+        reminderStore.replaceTwins(r).forEach { com.keepsakeai.app.worker.ReminderWorker.stop(app, it.id) }
         scheduleReminder(r)
     }
 
@@ -709,11 +722,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun dismissReminder(r: KeepReminder) {
-        com.keepsakeai.app.worker.ReminderWorker.stop(app, r.id)
-        reminderStore.update(r.id) { it.copy(status = "dismissed") }
-        reminders.value = reminderStore.all()
-    }
+    /** ✕ on a card: that reminder and its twins go, so a hidden duplicate doesn't pop up in its place. */
+    fun dismissReminder(r: KeepReminder) = dismissWithTwins(r.id, r)
 
     fun captureImageUri(uri: Uri, source: CaptureSource = CaptureSource.CAMERA_SCAN) = captureMediaUris(listOf(uri), source)
 
