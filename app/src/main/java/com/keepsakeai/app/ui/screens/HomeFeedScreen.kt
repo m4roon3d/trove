@@ -340,7 +340,10 @@ fun HomeFeedScreen(
                 }
             }
 
-            val upcoming = reminders.filter { it.isUpcoming() && com.keepsakeai.app.expiry.Expiries.showOnHome(it, System.currentTimeMillis()) }.sortedBy { it.atMillis }.take(3)
+            // Twins already saved (from before de-duplication) still show as one card.
+            val upcoming = com.keepsakeai.app.data.preferences.ReminderTwins.collapse(
+                reminders.filter { it.isUpcoming() && com.keepsakeai.app.expiry.Expiries.showOnHome(it, System.currentTimeMillis()) }
+            ).sortedBy { it.atMillis }.take(3)
             val nowMs = System.currentTimeMillis()
             val dayStart = com.keepsakeai.app.ui.spend.startOfDay(nowMs)
             // Calendar events trove can't tick off itself: skip ones already done (to-do ticked, reminder dismissed, bill paid).
@@ -378,7 +381,11 @@ fun HomeFeedScreen(
                 CalendarTodayCard(calendarSoon, Modifier.animateItem())
             }
             items(upcoming, key = { "rem${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) { r ->
-                ReminderSuggestionCard(r, modifier = Modifier.animateItem(), onRemind = {
+                val inCalendar = calendarEvents.any { e ->
+                    com.keepsakeai.app.ui.spend.startOfDay(e.begin) == com.keepsakeai.app.ui.spend.startOfDay(r.atMillis) &&
+                        com.keepsakeai.app.calendar.SettledEvents.sameSubject(e.title, r.title)
+                }
+                ReminderSuggestionCard(r, modifier = Modifier.animateItem(), inCalendar = inCalendar, onRemind = {
                     if (android.os.Build.VERSION.SDK_INT >= 33 && !com.keepsakeai.app.notify.Notifier.canNotify(context)) {
                         pendingReminder = r
                         notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
