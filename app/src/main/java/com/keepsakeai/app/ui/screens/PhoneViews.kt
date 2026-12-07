@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -64,6 +65,7 @@ import com.keepsakeai.app.phone.PhoneAlbums
 import com.keepsakeai.app.phone.PhoneCare
 import com.keepsakeai.app.phone.PhoneFile
 import com.keepsakeai.app.phone.PhoneFolders
+import com.keepsakeai.app.phone.PhoneKinds
 import com.keepsakeai.app.phone.PhoneScanner
 import com.keepsakeai.app.phone.PhoneSearch
 import com.keepsakeai.app.ui.MindSpaceViewModel
@@ -531,5 +533,45 @@ fun PhoneSearchPeek(viewModel: MindSpaceViewModel, query: String, onSeeAll: () -
         val pics = hits.filter { it.file.kind == "photo" || it.file.kind == "video" }.take(4).map { it.file }
         if (pics.isNotEmpty()) ThumbGrid(pics)
         hits.filter { it.file.kind == "doc" || it.file.kind == "audio" }.take(3).forEach { h -> FileRow(h.file, h.why) }
+    }
+}
+
+/** A way in from the home feed: "explore your phone", with a peek at the latest photos and what's waiting. */
+@Composable
+fun PhoneHomeCard(viewModel: MindSpaceViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    val state by viewModel.phone.collectAsState()
+    val allowed = remember { PhoneScanner.hasMedia(context) || PhoneScanner.hasPartialMedia(context) || PhoneFolders.all(context).isNotEmpty() }
+    LaunchedEffect(Unit) { if (allowed && !state.loaded) viewModel.loadPhone() }
+    GlassCard(modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Flow.Indigo.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PhotoLibrary, null, tint = Flow.Indigo, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(Gap.m))
+            Column(Modifier.weight(1f)) {
+                Text("explore your phone", style = MaterialTheme.typography.titleSmall, color = c.text)
+                val photos = state.files.count { it.kind == "photo" || it.kind == "video" }
+                val free = state.tidy.sumOf { it.bytes }
+                Text(
+                    if (!allowed || !state.loaded || state.files.isEmpty()) "search photos and files, albums, lost & found, tidy up"
+                    else listOfNotNull(
+                        "%,d photos & videos".format(photos),
+                        state.albums.size.takeIf { it > 0 }?.let { "$it albums" },
+                        free.takeIf { it > 50L * 1024 * 1024 }?.let { "${fileSize(it)} to free" },
+                    ).joinToString(" · "),
+                    fontSize = Ts.meta, color = c.muted
+                )
+            }
+            Text("open →", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo)
+        }
+        val recent = remember(state.files) { state.files.filter { it.kind == "photo" && PhoneKinds.fromCamera(it) }.take(4) }
+        if (recent.size == 4) {
+            Spacer(Modifier.size(Gap.m))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
+                recent.forEach { f -> Thumb(f, Modifier.weight(1f), onClick = onOpen) }
+            }
+        }
     }
 }
