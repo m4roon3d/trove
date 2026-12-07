@@ -453,16 +453,49 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun toggleTodo(id: Long) {
         todoStore.toggle(id)
         todos.value = todoStore.all()
+        val nowDone = todos.value.firstOrNull { it.id == id }?.done == true
+        if (nowDone) silenceTodoReminder(id) else reviveTodoReminder(id)
     }
 
     fun deleteTodo(id: Long) {
         todoStore.remove(id)
         todos.value = todoStore.all()
+        silenceTodoReminder(id)
     }
 
     fun setTodoDue(id: Long, due: Long?) {
         todoStore.update(id) { it.copy(due = due) }
         todos.value = todoStore.all()
+        // A to-do's reminder shares its id: move it with the new date, or drop it when the date is cleared.
+        val r = reminderStore.all().firstOrNull { it.id == id } ?: return
+        if (due == null) silenceTodoReminder(id)
+        else if (r.status == "scheduled") {
+            val moved = r.copy(atMillis = due)
+            reminderStore.add(moved)
+            reminders.value = reminderStore.all()
+            com.keepsakeai.app.worker.ReminderWorker.stop(app, id)
+            if (moved.isUpcoming()) com.keepsakeai.app.worker.ReminderWorker.schedule(app, moved)
+        }
+    }
+
+    /** Ticked off or deleted: no more nudges, and any already showing go away. */
+    private fun silenceTodoReminder(id: Long) {
+        com.keepsakeai.app.worker.ReminderWorker.stop(app, id)
+        if (reminderStore.all().any { it.id == id && it.status != "dismissed" }) {
+            reminderStore.update(id) { it.copy(status = "dismissed", notifyAt = 0L) }
+            reminders.value = reminderStore.all()
+        }
+    }
+
+    /** Un-ticked: bring its reminder back if it had one and the date is still ahead. */
+    private fun reviveTodoReminder(id: Long) {
+        val t = todos.value.firstOrNull { it.id == id } ?: return
+        val r = reminderStore.all().firstOrNull { it.id == id } ?: return
+        val back = r.copy(status = "scheduled", atMillis = t.due ?: r.atMillis)
+        if (!back.isUpcoming()) return
+        reminderStore.add(back)
+        reminders.value = reminderStore.all()
+        scheduleReminder(back)
     }
 
     /** Turns a dated to-do into a reminder (day before and on the day, 9am). */
@@ -677,7 +710,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissReminder(r: KeepReminder) {
-        com.keepsakeai.app.worker.ReminderWorker.cancel(app, r.id)
+        com.keepsakeai.app.worker.ReminderWorker.stop(app, r.id)
         reminderStore.update(r.id) { it.copy(status = "dismissed") }
         reminders.value = reminderStore.all()
     }

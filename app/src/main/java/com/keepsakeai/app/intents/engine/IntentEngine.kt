@@ -201,8 +201,11 @@ object IntentEngine {
     private fun settleTodosAndReminders(app: MindSpaceApp, merchant: String, at: Long, what: String): Boolean {
         var any = false
         val todos = com.keepsakeai.app.data.preferences.TodoStore(app)
+        val reminders0 = com.keepsakeai.app.data.preferences.ReminderStore(app)
         todos.all().filter { !it.done && it.createdAt <= at + 3 * DAY && IntentMatch.settlesByPayment(it.text, it.due, merchant, at) }.forEach { t ->
             todos.update(t.id) { it.copy(done = true, doneAt = at) }
+            reminders0.update(t.id) { it.copy(status = "dismissed") }
+            runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(app, t.id) }
             com.keepsakeai.app.delight.NewForYou.add(app, "Ticked off: ${t.text}", what, t.memoryId)
             any = true
         }
@@ -211,7 +214,7 @@ object IntentEngine {
             r.isUpcoming() && !com.keepsakeai.app.expiry.Expiries.isExpiry(r) && IntentMatch.settlesByPayment(r.title, r.atMillis, merchant, at)
         }.forEach { r ->
             reminders.update(r.id) { it.copy(status = "dismissed") }
-            runCatching { com.keepsakeai.app.worker.ReminderWorker.cancel(app, r.id) }
+            runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(app, r.id) }
             any = true
         }
         return any

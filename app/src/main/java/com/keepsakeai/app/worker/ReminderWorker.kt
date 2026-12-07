@@ -19,6 +19,11 @@ import java.util.concurrent.TimeUnit
 class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val title = inputData.getString("title") ?: return Result.success()
+        // Last check before buzzing: a reminder dismissed, or a to-do ticked off, since this was scheduled stays quiet.
+        val id = inputData.getLong("id", 0L)
+        val rem = com.keepsakeai.app.data.preferences.ReminderStore(applicationContext).all().firstOrNull { it.id == id }
+        if (rem?.status == "dismissed") return Result.success()
+        if (com.keepsakeai.app.data.preferences.TodoStore(applicationContext).all().any { it.id == id && it.done }) return Result.success()
         val at = inputData.getLong("at", 0L)
         val hasTime = inputData.getBoolean("hasTime", true)
         val kind = inputData.getString("kind") ?: "event"
@@ -77,6 +82,15 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             val wm = WorkManager.getInstance(context)
             wm.cancelUniqueWork("reminder_$id")
             (0..2).forEach { wm.cancelUniqueWork("reminder_${id}_$it") }
+        }
+
+        /** Cancels what's scheduled for [id] and clears any of its notifications already in the shade. */
+        fun stop(context: Context, id: Long) {
+            cancel(context, id)
+            val nm = androidx.core.app.NotificationManagerCompat.from(context)
+            (0..2).forEach { n -> nm.cancel((id + n).toInt()) }
+            // The bill alerts from MoneyWatch use their own ids for the same reminder.
+            listOf("day", "soon").forEach { stage -> nm.cancel(("bill" + id + stage).hashCode()) }
         }
     }
 }
