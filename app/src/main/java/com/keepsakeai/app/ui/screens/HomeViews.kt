@@ -69,7 +69,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class HubView(val label: String) {
-    KEEPSAKES("finds"), REVIEW("review"), TODOS("to-dos"), EXPIRIES("expiries"), PEOPLE("people & places"), THREADS("threads"), TIMELINE("timeline"), FACTS("about me"), IMPORTS("imports")
+    KEEPSAKES("finds"), REVIEW("review"), TODOS("to-dos"), EXPIRIES("expiries"), PHONE("on phone"), PEOPLE("people & places"), THREADS("threads"), TIMELINE("timeline"), FACTS("about me"), IMPORTS("imports")
 }
 
 private fun rupees(v: Double) = "₹" + String.format(Locale.US, "%,.0f", v)

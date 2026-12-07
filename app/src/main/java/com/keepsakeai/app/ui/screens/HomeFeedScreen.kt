@@ -292,6 +292,7 @@ fun HomeFeedScreen(
                     onDismiss = { viewModel.dismissReminder(it) }
                 )
                 HubView.IMPORTS -> importItems(allMemories, onOpen = { viewModel.openMemory(it) })
+                HubView.PHONE -> phoneItems(viewModel)
                 HubView.THREADS -> threadItems(allMemories, onAsk = { q -> viewModel.pilotDraft.value = q; onOpenPilot() }, onOpen = { viewModel.openMemory(it) })
                 else -> {}
             }
@@ -444,6 +445,17 @@ fun HomeFeedScreen(
         } else {
             item(span = StaggeredGridItemSpan.FullLine) {
                 SectionLabel("Closest matches", trailing = "${cards.size} found")
+            }
+        }
+
+        // Photos and files on the phone that match, read on the phone (the "on phone" hub has the rest).
+        if (searching) {
+            item(key = "phone_peek", span = StaggeredGridItemSpan.FullLine) {
+                PhoneSearchPeek(viewModel, searchQuery, onSeeAll = {
+                    viewModel.phoneQuery.value = searchQuery
+                    viewModel.runSemanticSearch("")
+                    hubView = HubView.PHONE
+                })
             }
         }
 

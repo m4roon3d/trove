@@ -1315,6 +1315,93 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ── Phone files: search, albums, lost & found, tidy-up ────────
+    /** What trove has read off the phone (on the phone only), and what it made of it. */
+    data class PhoneState(
+        val files: List<com.keepsakeai.app.phone.PhoneFile> = emptyList(),
+        val albums: List<com.keepsakeai.app.phone.PhoneAlbums.Album> = emptyList(),
+        val atRisk: List<com.keepsakeai.app.phone.PhoneCare.AtRisk> = emptyList(),
+        val tidy: List<com.keepsakeai.app.phone.PhoneCare.TidyGroup> = emptyList(),
+        val bin: List<com.keepsakeai.app.phone.PhoneScanner.BinItem> = emptyList(),
+        val loaded: Boolean = false,
+    )
+
+    val phone = MutableStateFlow(PhoneState())
+    val phoneStatus = MutableStateFlow("")
+    /** Set from the home search's "see all on your phone". */
+    val phoneQuery = MutableStateFlow("")
+    private var phoneJob: kotlinx.coroutines.Job? = null
+
+    /** Reads the index and works out albums and suggestions (no scanning). */
+    fun loadPhone() {
+        viewModelScope.launch {
+            val files = withContext(Dispatchers.IO) { com.keepsakeai.app.phone.PhoneIndexDb.get(app).dao().all() }
+            val bin = withContext(Dispatchers.IO) { com.keepsakeai.app.phone.PhoneScanner.binned(app) }
+            val trips = withContext(Dispatchers.IO) {
+                dao.getAllMemories().mapNotNull { m ->
+                    com.keepsakeai.app.travel.Trips.tripFor(app, m)?.let { t ->
+                        if (t.start != null && t.end != null) com.keepsakeai.app.phone.PhoneAlbums.KnownTrip(t.destination, t.start, t.end) else null
+                    }
+                }
+            }
+            val now = System.currentTimeMillis()
+            phone.value = withContext(Dispatchers.Default) {
+                PhoneState(
+                    files = files,
+                    albums = com.keepsakeai.app.phone.PhoneAlbums.build(files, trips),
+                    atRisk = com.keepsakeai.app.phone.PhoneCare.atRisk(files),
+                    tidy = com.keepsakeai.app.phone.PhoneCare.tidy(files, now),
+                    bin = bin,
+                    loaded = true,
+                )
+            }
+        }
+    }
+
+    /** Reads the phone again (new photos, picked folders), then a batch of places, text and picture signals. */
+    fun refreshPhone() {
+        if (phoneJob?.isActive == true) return
+        phoneJob = viewModelScope.launch {
+            var lastStep = ""
+            com.keepsakeai.app.phone.PhoneScanner.run(app, budget = 250) { step ->
+                phoneStatus.value = step
+                // Show what's ready so far whenever a new step starts.
+                if (step != lastStep) { lastStep = step; loadPhone() }
+            }
+            phoneStatus.value = ""
+            loadPhone()
+        }
+    }
+
+    /** Photo locations were just allowed: read places again for photos that had none. */
+    fun relocatePhone() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { com.keepsakeai.app.phone.PhoneIndexDb.get(app).dao().rereadPlaces() }
+            refreshPhone()
+        }
+    }
+
+    fun addPhoneFolder(tree: Uri) {
+        com.keepsakeai.app.phone.PhoneFolders.add(app, tree)
+        refreshPhone()
+    }
+
+    fun removePhoneFolder(tree: Uri) {
+        com.keepsakeai.app.phone.PhoneFolders.remove(app, tree)
+        viewModelScope.launch {
+            phoneJob?.join()
+            com.keepsakeai.app.phone.PhoneScanner.run(app, budget = 0)
+            loadPhone()
+        }
+    }
+
+    /** Keep a phone photo or video as a trove memory (goes through the usual capture: places, text, AI summary). */
+    fun keepPhoneFiles(files: List<com.keepsakeai.app.phone.PhoneFile>) {
+        val media = files.filter { it.kind == "photo" || it.kind == "video" }.map { Uri.parse(it.uri) }
+        if (media.isNotEmpty()) captureMediaUris(media.take(10), CaptureSource.SHARE_SHEET)
+        else statusMessage.value = "trove keeps photos and videos; open documents in their own app"
+    }
+
     // ── Phone calendar (read-only) ───────────────────────────────
     /** Events from today to two weeks ahead, for the brief, the Today card and the home screen. */
     val calendarEvents = MutableStateFlow<List<com.keepsakeai.app.calendar.CalEvent>>(emptyList())
