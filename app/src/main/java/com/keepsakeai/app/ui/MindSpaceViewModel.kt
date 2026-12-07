@@ -1386,6 +1386,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         refreshPhone()
     }
 
+    fun addPhoneFiles(uris: List<Uri>) {
+        com.keepsakeai.app.phone.PhoneFolders.addFiles(app, uris)
+        refreshPhone()
+    }
+
     fun removePhoneFolder(tree: Uri) {
         com.keepsakeai.app.phone.PhoneFolders.remove(app, tree)
         viewModelScope.launch {

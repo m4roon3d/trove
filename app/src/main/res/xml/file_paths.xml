@@ -2,4 +2,6 @@
 <paths>
     <files-path name="snaps" path="snaps/" />
     <cache-path name="shares" path="shares/" />
+    <!-- Phone files read with "All files access" (Download, Documents), opened in their own app. -->
+    <external-path name="phone" path="." />
 </paths>
