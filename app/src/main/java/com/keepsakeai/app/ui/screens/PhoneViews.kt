@@ -109,6 +109,16 @@ private fun PhoneBody(viewModel: MindSpaceViewModel) {
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) { viewModel.addPhoneFolder(uri); folders = PhoneFolders.all(context) }
     }
+    // Android won't hand over Download itself through the folder picker: pick files from it, or turn on All files access.
+    var pickedCount by remember { mutableIntStateOf(PhoneFolders.files(context).size) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) { viewModel.addPhoneFiles(uris); pickedCount = PhoneFolders.files(context).size }
+    }
+    var allFiles by remember { mutableStateOf(PhoneScanner.hasAllFiles()) }
+    val allFilesSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        allFiles = PhoneScanner.hasAllFiles()
+        viewModel.refreshPhone()
+    }
     LaunchedEffect(Unit) {
         viewModel.loadPhone()
         // Catch new photos when the hub opens (at most every few minutes; the background job does the rest).
@@ -184,8 +194,33 @@ private fun PhoneBody(viewModel: MindSpaceViewModel) {
                     )
                 }
             }
+            if (allFiles) item {
+                Pill("Download & Documents", false, { PhoneScanner.allFilesSettings(context)?.let { allFilesSettings.launch(it) } }, icon = Icons.Rounded.Folder)
+            }
+            if (pickedCount > 0) item { Pill("$pickedCount picked file${if (pickedCount == 1) "" else "s"}", false, {}, icon = Icons.Rounded.Description) }
             item {
                 Pill("folder", false, { pickFolder.launch(null) }, icon = Icons.Rounded.Add)
+            }
+            item {
+                Pill("files", false, { pickFiles.launch(arrayOf("*/*")) }, icon = Icons.Rounded.Add)
+            }
+        }
+        if (!allFiles && android.os.Build.VERSION.SDK_INT >= 30) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.glass).padding(horizontal = Gap.m, vertical = Gap.s),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Read Download and Documents", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text)
+                    Text(
+                        "Android keeps these from the folder picker. Turning on \"All files access\" lets trove read just these two; switch it off any time.",
+                        fontSize = Ts.meta, color = c.muted
+                    )
+                }
+                Text(
+                    "turn on", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { PhoneScanner.allFilesSettings(context)?.let { allFilesSettings.launch(it) } }.padding(Gap.s)
+                )
             }
         }
 
@@ -466,7 +501,12 @@ fun fileSize(bytes: Long): String = when {
 }
 
 private fun open(context: Context, f: PhoneFile) {
-    val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(f.uri), f.mime.ifBlank { "*/*" })
+    var uri = Uri.parse(f.uri)
+    // Files read directly (All files access) go out through trove's file provider; apps can't open file:// links.
+    if (uri.scheme == "file") uri = runCatching {
+        androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", java.io.File(uri.path!!))
+    }.getOrElse { return }
+    val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, f.mime.ifBlank { "*/*" })
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(i) }
 }

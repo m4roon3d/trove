@@ -52,6 +52,18 @@ object PhoneFolders {
         DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifBlank { "Phone storage" }
     }.getOrDefault("Folder")
 
+    /** Single files you picked (e.g. PDFs straight in Download, which the folder picker won't hand over). */
+    fun files(c: Context): List<Uri> = prefs(c).getStringSet("files", emptySet()).orEmpty().map { Uri.parse(it) }
+
+    fun addFiles(c: Context, uris: List<Uri>) {
+        uris.forEach { u -> runCatching { c.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        prefs(c).edit().putStringSet("files", files(c).map { it.toString() }.toSet() + uris.map { it.toString() }).apply()
+    }
+
+    fun forgetFiles(c: Context, uris: Collection<String>) {
+        prefs(c).edit().putStringSet("files", files(c).map { it.toString() }.toSet() - uris.toSet()).apply()
+    }
+
     fun lastScan(c: Context) = prefs(c).getLong("last_scan", 0L)
     fun markScanned(c: Context) = prefs(c).edit().putLong("last_scan", System.currentTimeMillis()).apply()
 }
@@ -88,6 +100,17 @@ object PhoneScanner {
     private fun hasAudio(c: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 33) granted(c, Manifest.permission.READ_MEDIA_AUDIO) else granted(c, Manifest.permission.READ_EXTERNAL_STORAGE)
 
+    /** "All files access" (Android 11+): lets trove read Download and Documents directly. */
+    fun hasAllFiles(): Boolean = Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()
+
+    /** The settings page where you switch on "All files access" for trove. */
+    fun allFilesSettings(c: Context): Intent? = if (Build.VERSION.SDK_INT >= 30)
+        Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + c.packageName)) else null
+
+    /** The only folders trove reads with "All files access". */
+    fun allFilesRoots(): List<java.io.File> = listOf(android.os.Environment.DIRECTORY_DOWNLOADS, android.os.Environment.DIRECTORY_DOCUMENTS)
+        .map { @Suppress("DEPRECATION") android.os.Environment.getExternalStoragePublicDirectory(it) }
+
     /** One pass: list what's on the phone, then enrich up to [budget] files. Safe to call often; only one runs at a time. */
     suspend fun run(app: MindSpaceApp, budget: Int = 300, onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -95,6 +118,8 @@ object PhoneScanner {
             onProgress("looking through your phone…")
             listMedia(app, dao)
             listFolders(app, dao)
+            listAllFiles(app, dao)
+            listPicked(app, dao)
             PhoneFolders.markScanned(app)
             enrich(app, dao, budget, onProgress)
         }
@@ -193,6 +218,56 @@ object PhoneScanner {
             }
         }
         dirs.forEach { (id, name) -> walk(c, tree, id, "$path/$name", depth + 1, out, skipMedia) }
+    }
+
+    /** Download and Documents, read directly when "All files access" is on. Nothing outside these two folders. */
+    private suspend fun listAllFiles(c: Context, dao: PhoneDao) {
+        if (!hasAllFiles()) { sync(dao, "allfiles", emptyList()); return }
+        val skipMedia = hasMedia(c)
+        val out = mutableListOf<PhoneFile>()
+        allFilesRoots().forEach { root ->
+            root.walkTopDown().maxDepth(6)
+                .onEnter { !it.name.startsWith(".") }
+                .filter { it.isFile && !it.name.startsWith(".") }
+                .take(8000)
+                .forEach { f ->
+                    val mime = android.webkit.MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
+                    val kind = PhoneKinds.kindOf(mime, f.name)
+                    if (skipMedia && kind != "doc") return@forEach
+                    val parent = f.parentFile?.relativeTo(root.parentFile ?: root)?.path ?: root.name
+                    out += PhoneFile(
+                        uri = Uri.fromFile(f).toString(), kind = kind, name = f.name, folder = parent, mime = mime,
+                        size = f.length(), takenAt = f.lastModified(), modifiedAt = f.lastModified(), source = "allfiles",
+                    )
+                }
+        }
+        sync(dao, "allfiles", out)
+    }
+
+    /** Files you picked one by one. Any that were deleted or lost their grant drop out. */
+    private suspend fun listPicked(c: Context, dao: PhoneDao) {
+        val out = mutableListOf<PhoneFile>()
+        val gone = mutableListOf<String>()
+        PhoneFolders.files(c).forEach { u ->
+            val row = runCatching {
+                c.contentResolver.query(u, null, null, null, null)?.use { cur ->
+                    if (!cur.moveToFirst()) return@use null
+                    fun str(col: String) = cur.getColumnIndex(col).takeIf { it >= 0 }?.let { cur.getString(it) }
+                    fun long(col: String) = cur.getColumnIndex(col).takeIf { it >= 0 && !cur.isNull(it) }?.let { cur.getLong(it) }
+                    val name = str(android.provider.OpenableColumns.DISPLAY_NAME).orEmpty()
+                    val mime = c.contentResolver.getType(u).orEmpty()
+                    val mod = long(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L
+                    PhoneFile(
+                        uri = u.toString(), kind = PhoneKinds.kindOf(mime, name), name = name, folder = "Picked files", mime = mime,
+                        size = long(android.provider.OpenableColumns.SIZE) ?: 0L, takenAt = mod, modifiedAt = mod, source = "picked",
+                    )
+                }
+            }.getOrNull()
+            if (row != null) out += row else gone += u.toString()
+        }
+        if (gone.isNotEmpty()) PhoneFolders.forgetFiles(c, gone)
+        sync(dao, "picked", out)
     }
 
     /** Adds what's new or changed (enrichment starts over for changed files), and forgets what's gone. */
