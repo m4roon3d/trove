@@ -411,12 +411,16 @@ fun HomeFeedScreen(
                     SectionLabel("your memories", trailing = "${allMemories.size} kept")
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
                         item {
-                            Pill("All (${allMemories.size})", selectedCol == null && dateChip == null, {
+                            Pill("All", selectedCol == null && dateChip == null, {
                                 viewModel.selectedCollection.value = null; dateChip = null
                             })
                         }
                         items(com.keepsakeai.app.feed.DateWindow.values().toList()) { w ->
                             Pill(w.label, dateChip == w, { dateChip = if (dateChip == w) null else w })
+                        }
+                        // Older email/SMS imports stay out of the feed; this chip is the quiet way in (Receipts has its own chip below).
+                        if (tuckedAway > 0) item {
+                            Pill("Imports", false, { hubView = HubView.IMPORTS })
                         }
                         items(collections) { col ->
                             val n = allMemories.count { it.collectionName == col }
@@ -428,20 +432,6 @@ fun HomeFeedScreen(
         } else {
             item(span = StaggeredGridItemSpan.FullLine) {
                 SectionLabel("Closest matches", trailing = "${cards.size} found")
-            }
-        }
-
-        if (tuckedAway > 0) {
-            item(key = "tucked", span = StaggeredGridItemSpan.FullLine) {
-                GlassCard(Modifier.fillMaxWidth(), onClick = { hubView = HubView.IMPORTS }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("$tuckedAway receipts and older imports kept out of your feed", style = MaterialTheme.typography.titleSmall, color = c.text)
-                            Text("Search, the Today / Yesterday / This week chips, or browse by type.", fontSize = Ts.meta, color = c.muted)
-                        }
-                        Text("browse →", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo)
-                    }
-                }
             }
         }
 
