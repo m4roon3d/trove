@@ -149,6 +149,7 @@ dependencies {
 
     // Coil for Photo + Note Memory Card thumbnails
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-video:2.7.0")
 
     // UPI QR codes for bill splitting
     implementation("com.google.zxing:core:3.5.3")

@@ -70,7 +70,10 @@ object PhoneScanner {
             Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO
         )
         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    } + if (Build.VERSION.SDK_INT >= 29) arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION) else emptyArray()
+
+    /** Without this Android hides where photos were taken, so no places and no trip albums. */
+    fun hasPhotoPlaces(c: Context) = MediaMeta.canReadPhotoLocation(c)
 
     private fun granted(c: Context, p: String) = ContextCompat.checkSelfPermission(c, p) == PackageManager.PERMISSION_GRANTED
 

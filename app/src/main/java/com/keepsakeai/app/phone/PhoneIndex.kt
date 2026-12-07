@@ -72,6 +72,10 @@ interface PhoneDao {
     @Query("SELECT * FROM phone_files WHERE textDone = 0 ORDER BY takenAt DESC LIMIT :limit")
     suspend fun needText(limit: Int): List<PhoneFile>
 
+    /** Read places again (after photo locations were allowed). */
+    @Query("UPDATE phone_files SET metaDone = 0 WHERE kind IN ('photo', 'video') AND lat IS NULL")
+    suspend fun rereadPlaces()
+
     @Query("SELECT COUNT(*) FROM phone_files")
     suspend fun count(): Int
 

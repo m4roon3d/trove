@@ -136,6 +136,20 @@ private fun PhoneBody(viewModel: MindSpaceViewModel) {
             }
         }
 
+        var places by remember { mutableStateOf(PhoneScanner.hasPhotoPlaces(context)) }
+        val askPlaces = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            places = ok
+            if (ok) viewModel.relocatePhone()
+        }
+        if ((hasMedia || partial) && !places && android.os.Build.VERSION.SDK_INT >= 29) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Let trove read where photos were taken", style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text("Android hides photo locations unless you allow it. Places in search and trip albums need it.", fontSize = Ts.meta, color = c.muted)
+                Spacer(Modifier.size(Gap.s))
+                GlassButton("allow photo locations", onClick = { askPlaces.launch(android.Manifest.permission.ACCESS_MEDIA_LOCATION) })
+            }
+        }
+
         // What's indexed, and the folders you picked.
         val counts = remember(state.files) { state.files.groupingBy { it.kind }.eachCount() }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -399,7 +413,12 @@ private fun Thumb(f: PhoneFile, modifier: Modifier, badge: String? = null, ticke
         contentAlignment = Alignment.Center
     ) {
         if (f.kind == "photo" || f.kind == "video") {
-            AsyncImage(model = Uri.parse(f.uri), contentDescription = f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val model = remember(f.uri) {
+                coil.request.ImageRequest.Builder(context).data(Uri.parse(f.uri)).apply {
+                    if (f.kind == "video") decoderFactory(coil.decode.VideoFrameDecoder.Factory())
+                }.crossfade(true).build()
+            }
+            AsyncImage(model = model, contentDescription = f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else Icon(if (f.kind == "audio") Icons.Rounded.AudioFile else Icons.Rounded.Description, null, tint = c.muted)
         if (f.kind == "video") Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size(22.dp))
         if (badge != null) Text(

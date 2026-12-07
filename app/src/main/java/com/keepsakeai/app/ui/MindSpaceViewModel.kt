@@ -1373,6 +1373,14 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Photo locations were just allowed: read places again for photos that had none. */
+    fun relocatePhone() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { com.keepsakeai.app.phone.PhoneIndexDb.get(app).dao().rereadPlaces() }
+            refreshPhone()
+        }
+    }
+
     fun addPhoneFolder(tree: Uri) {
         com.keepsakeai.app.phone.PhoneFolders.add(app, tree)
         refreshPhone()
