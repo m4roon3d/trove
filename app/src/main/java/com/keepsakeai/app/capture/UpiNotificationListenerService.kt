@@ -25,6 +25,9 @@ class UpiNotificationListenerService : NotificationListenerService() {
         "com.google.android.apps.messaging",
         "com.samsung.android.messaging",
         "com.android.mms",
+        "com.vivo.message",                       // vivo Messages
+        "com.android.messaging",
+        "com.oneplus.mms",
         "com.google.android.apps.nbu.paisa.user", // Google Pay
         "com.phonepe.app",                        // PhonePe
         "net.one97.paytm",                        // Paytm
@@ -45,6 +48,25 @@ class UpiNotificationListenerService : NotificationListenerService() {
         // A deposit being opened: no spending, but its maturity date is worth tracking.
         com.keepsakeai.app.finance.InvestmentMatcher.parseDeposit(text, "$title $pkg")?.let { d ->
             com.keepsakeai.app.finance.Deposits.remember(app, d, sbn.notification.`when`.takeIf { it > 0 } ?: System.currentTimeMillis())
+            return
+        }
+        // The card company confirming a bill payment: tick off "Pay credit card bill" and list it as a transfer.
+        UpiMessageParser.cardPaymentReceived(title, text)?.let { cp ->
+            scope.launch {
+                val at = sbn.notification.`when`.takeIf { it > 0 } ?: System.currentTimeMillis()
+                val guard = FinanceGuard(app.database.dao(), MoneyPrefs(app))
+                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, cp.amount, at, cp.card) }
+                val raw = text.trim().take(200)
+                if (!guard.seenMessage(raw, at, exactTime = true) && !guard.isDuplicate(cp.amount, null, at, wide = true, text = raw)) {
+                    guard.saveTransfer(
+                        PendingUpiTransactionEntity(
+                            merchant = "Credit card bill" + (cp.card?.let { " XX$it" } ?: ""), amount = cp.amount, currency = "INR",
+                            suggestedCategory = "Card bill", bankOrApp = "Card · payment received", utrRef = null, rawMessage = raw,
+                            receivedAt = at, type = com.keepsakeai.app.data.local.TxnType.TRANSFER
+                        )
+                    )
+                }
+            }
             return
         }
         val parsed = UpiMessageParser.parse(title, text)
@@ -96,6 +118,7 @@ class UpiNotificationListenerService : NotificationListenerService() {
             )
             // Between your own accounts: file under Transfers. Anything else waits for review.
             if (!maybe && (type == com.keepsakeai.app.data.local.TxnType.TRANSFER || type == com.keepsakeai.app.data.local.TxnType.INVESTMENT)) guard.saveTransfer(item) else dao.insertPendingUpi(item)
+            if (parsed.category == "Card bill") runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, parsed.amount, now, parsed.toAccount) }
         }
     }
 }

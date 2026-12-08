@@ -221,6 +221,14 @@ object IntentEngine {
     }
 
     /** Money came in. Matches what you were waiting for by amount; needs a yes. */
+    /**
+     * A credit card bill was paid (from the bank's debit message or the card company's "payment received").
+     * It's filed under transfers, not spending, but it still ticks off "Pay credit card bill" and stops its reminders.
+     * Safe to call more than once for the same payment.
+     */
+    suspend fun onCardBillPaid(app: MindSpaceApp, amount: Double, at: Long, card: String? = null) =
+        onPayment(app, "Credit card bill" + (card?.let { " XX$it" } ?: ""), amount, at)
+
     suspend fun onCredit(app: MindSpaceApp, amount: Double, at: Long) {
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             .format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))

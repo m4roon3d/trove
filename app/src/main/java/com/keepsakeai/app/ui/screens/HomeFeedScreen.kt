@@ -144,6 +144,8 @@ fun HomeFeedScreen(
     val reviewedIds by viewModel.reviewed.collectAsState()
     val reviewPending = remember(allMemories, reviewedIds) { com.keepsakeai.app.review.DailyReview.pending(allMemories, reviewedIds, System.currentTimeMillis()) }
     val expenses by viewModel.expenses.collectAsState()
+    // New payments in your messages, picked up quietly when home opens (at most every 10 minutes).
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.autoScanSms() }
     val context = LocalContext.current
     var pendingReminder by remember { mutableStateOf<com.keepsakeai.app.data.preferences.KeepReminder?>(null) }
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
