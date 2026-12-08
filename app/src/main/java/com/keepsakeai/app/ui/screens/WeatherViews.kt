@@ -111,7 +111,17 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
     val today = w.days.firstOrNull()
     var open by remember { mutableStateOf(false) }
     GlassCard(modifier.fillMaxWidth(), onClick = { open = !open }) {
-        // Now: icon, temperature and condition, place; air quality on the right.
+        // Where you are, first: the place the weather is for.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Gap.s)) {
+            Icon(Icons.Rounded.LocationOn, null, tint = Flow.Indigo, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                w.place ?: "Finding where you are…", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            Text("updated " + clock(w.fetchedAt), fontSize = Ts.caption, color = c.muted)
+        }
+        // Now: icon, temperature and condition; air quality on the right.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Flow.Indigo.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Icon(icon(sky, w.now.isDay), WeatherMath.label(w.now.code), tint = Flow.Indigo, modifier = Modifier.size(26.dp))
@@ -124,7 +134,7 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
                     Text(WeatherMath.label(w.now.code), fontSize = Ts.body, color = c.text, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
                 }
                 Text(
-                    listOfNotNull(today?.let { "H ${it.max.roundToInt()}°  L ${it.min.roundToInt()}°" }, "feels ${w.now.feels.roundToInt()}°", w.place?.substringBefore(","))
+                    listOfNotNull(today?.let { "H ${it.max.roundToInt()}°  L ${it.min.roundToInt()}°" }, "feels ${w.now.feels.roundToInt()}°")
                         .joinToString(" · "),
                     fontSize = Ts.meta, color = c.muted, maxLines = 1
                 )
@@ -185,7 +195,7 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
                 Text(
                     listOfNotNull(
                         today?.sunrise?.let { "sunrise " + it.format(hm).lowercase() }, today?.sunset?.let { "sunset " + it.format(hm).lowercase() },
-                        w.air?.pm25?.let { "PM2.5 ${it.roundToInt()}" }, "updated " + clock(w.fetchedAt),
+                        w.air?.pm25?.let { "PM2.5 ${it.roundToInt()}" },
                     ).joinToString(" · "),
                     fontSize = Ts.caption, color = c.muted
                 )

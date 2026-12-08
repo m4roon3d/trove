@@ -40,7 +40,11 @@ object WeatherRepo {
         val here = DeviceContext.currentLatLng(c) ?: (if (lastLat.isNaN()) null else lastLat to lastLng) ?: return@withContext cached(c)
         val moved = lastLat.isNaN() || PhoneAlbums.km(here, lastLat to lastLng) > MOVED_KM
         val fresh = System.currentTimeMillis() - p.getLong("at", 0L) < STALE_MS
-        if (!force && fresh && !moved) return@withContext cached(c)
+        if (!force && fresh && !moved) {
+            // The forecast is fresh, but fill in the place name if the geocoder missed it last time.
+            if (p.getString("place", null) == null) placeName(c, here.first, here.second)?.let { p.edit().putString("place", it).apply() }
+            return@withContext cached(c)
+        }
 
         val (lat, lng) = here
         val ll = String.format(Locale.US, "latitude=%.4f&longitude=%.4f", lat, lng)
@@ -58,7 +62,7 @@ object WeatherRepo {
         if (model == "ecmwf_ifs") forecast = fillRainChances(forecast, base)
 
         val air = get("https://air-quality-api.open-meteo.com/v1/air-quality?$ll&current=pm2_5,pm10&timezone=auto")
-        val place = DeviceContext.placeNameAt(c, lat, lng)?.split(", ")?.take(2)?.joinToString(", ")
+        val place = placeName(c, lat, lng) ?: p.getString("place", null)?.takeIf { !moved }
         p.edit().putString("forecast", forecast).putString("air", air).putString("place", place).putString("model", model)
             .putLong("at", System.currentTimeMillis()).putFloat("lat", lat.toFloat()).putFloat("lng", lng.toFloat()).apply()
         cached(c)
@@ -100,6 +104,15 @@ object WeatherRepo {
         fresh.forEach { sent[it.key] = now }
         p.edit().putStringSet("sent", sent.map { "${it.key}|${it.value}" }.toSet()).apply()
         return fresh
+    }
+
+    /** "Jayanagar, Bengaluru": area and town from the phone's geocoder (tried twice; it can be slow to wake). */
+    private suspend fun placeName(c: Context, lat: Double, lng: Double): String? {
+        repeat(2) {
+            DeviceContext.placeNameAt(c, lat, lng)?.split(", ")?.filter { !it.equals("India", true) }?.take(2)?.joinToString(", ")
+                ?.takeIf { it.isNotBlank() && !it.startsWith("lat ") }?.let { return it }
+        }
+        return null
     }
 
     private fun get(url: String): String? = runCatching {
