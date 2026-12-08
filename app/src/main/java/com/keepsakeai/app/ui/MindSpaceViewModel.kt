@@ -1040,7 +1040,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val used = HashSet<Long>()
         // The same SMS is often stored twice: one payment per amount and card within a few minutes.
         val distinct = cardDebits.sortedBy { it.item.receivedAt }.fold(mutableListOf<UpiSmsInboxScanner.ScannedDebit>()) { acc, sd ->
-            if (acc.none { CardBills.samePayment(it.item.amount, it.parsed.toAccount, it.item.receivedAt, sd.item.amount, sd.parsed.toAccount, sd.item.receivedAt, 15L * 60_000) }) acc += sd
+            if (acc.none { com.keepsakeai.app.finance.CardBills.samePayment(it.item.amount, it.parsed.toAccount, it.item.receivedAt, sd.item.amount, sd.parsed.toAccount, sd.item.receivedAt, 15L * 60_000) }) acc += sd
             acc
         }
         distinct.forEach { sd ->
@@ -1065,7 +1065,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val bills = dao.getAllExpenses().filter {
             it.type == TxnType.TRANSFER && com.keepsakeai.app.finance.TransferMatcher.isCardBill("${it.merchant} ${it.category}")
         }.sortedBy { it.id }
-        val extra = CardBills.repeats(bills.map { CardBills.Row(it.id, it.amount, it.merchant, it.timestamp) })
+        val extra = com.keepsakeai.app.finance.CardBills.repeats(bills.map { com.keepsakeai.app.finance.CardBills.Row(it.id, it.amount, it.merchant, it.timestamp) })
         bills.filter { it.id in extra }.forEach { dao.deleteExpense(it) }
         return extra.size
     }
