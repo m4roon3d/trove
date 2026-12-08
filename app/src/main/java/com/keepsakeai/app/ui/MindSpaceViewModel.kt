@@ -1032,6 +1032,28 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
      * [recover]: bring back payments that were cleared or dismissed from the queue (they're skipped otherwise); anything
      * already approved, or still waiting, is still skipped.
      */
+    /** Matches each card-bill debit SMS to its saved payment (same amount, within a day and a half) and files it as a card bill. */
+    private suspend fun fileCardBills(cardDebits: List<UpiSmsInboxScanner.ScannedDebit>): Int {
+        if (cardDebits.isEmpty()) return 0
+        var fixed = 0
+        val all = dao.getAllExpenses()
+        val used = HashSet<Long>()
+        cardDebits.forEach { sd ->
+            val item = sd.item
+            val match = all.firstOrNull {
+                it.id !in used && kotlin.math.abs(it.amount - item.amount) < 1.0 && kotlin.math.abs(it.timestamp - item.receivedAt) <= 36L * 3_600_000
+            }
+            if (match != null) {
+                used += match.id
+                val isBill = match.type == TxnType.TRANSFER && com.keepsakeai.app.finance.TransferMatcher.isCardBill("${match.merchant} ${match.category}")
+                if (!isBill) { dao.insertExpense(match.copy(merchant = sd.parsed.merchant, category = "Card bill", type = TxnType.TRANSFER)); fixed++ }
+            } else if (upiKey(item) !in dismissedUpiKeys()) {
+                guard.saveTransfer(item.copy(merchant = sd.parsed.merchant, suggestedCategory = "Card bill", type = TxnType.TRANSFER)); fixed++
+            }
+        }
+        return fixed
+    }
+
     private var lastAutoSmsScan = 0L
 
     /** Quietly reads the last few days of SMS when home opens (at most every 10 minutes), so payments show up on their own. */
@@ -1041,7 +1063,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val now = System.currentTimeMillis()
         if (now - lastAutoSmsScan < 10 * 60_000) return
         lastAutoSmsScan = now
-        scanSmsInboxForUpi(days = 4, quiet = true)
+        val p = app.getSharedPreferences("sms_auto", android.content.Context.MODE_PRIVATE)
+        val deep = !p.getBoolean("card_bills_v1", false)
+        if (deep) p.edit().putBoolean("card_bills_v1", true).apply()
+        // Once after this update: four months back, so earlier card bills are filed properly.
+        scanSmsInboxForUpi(days = if (deep) 120 else 4, quiet = true)
     }
 
     fun scanSmsInboxForUpi(days: Int = 30, recover: Boolean = false, quiet: Boolean = false) {
@@ -1069,6 +1095,10 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 cardTicked += com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, cp.payment.amount, cp.at, cp.payment.card)
                 if (cardPaid == null) cardPaid = cp.payment.amount to cp.at
             }
+            // Card bills already saved by older versions may sit as spending (counted twice) or under a name that doesn't
+            // say "card bill". File each as a card bill, or add it when it was never saved.
+            val billsFixed = withContext(Dispatchers.IO) { fileCardBills(cardDebits) }
+            if (billsFixed > 0) statusMessage.value = "Filed $billsFixed credit card bill payment${if (billsFixed > 1) "s" else ""} (not counted as spending)"
             if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty()) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
             val cardNote = if (cardTicked > 0) cardPaid?.let { (amt, at) ->
                 val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
