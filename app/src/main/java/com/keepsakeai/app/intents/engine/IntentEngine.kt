@@ -194,12 +194,13 @@ object IntentEngine {
                 com.keepsakeai.app.delight.NewForYou.add(app, "${i.subject}: $label", what, i.memoryId)
             }
         }
-        if (settleTodosAndReminders(app, merchant, at, what)) runCatching { reconcile(app, force = true) }
+        if (settleTodosAndReminders(app, merchant, at, what) > 0) runCatching { reconcile(app, force = true) }
     }
 
     /** "Pay Airtel mobile bill" as a to-do or a reminder: the Airtel payment ticks it off and stops the reminder. */
-    private fun settleTodosAndReminders(app: MindSpaceApp, merchant: String, at: Long, what: String): Boolean {
-        var any = false
+    /** Returns how many to-dos and reminders it ticked off. */
+    private fun settleTodosAndReminders(app: MindSpaceApp, merchant: String, at: Long, what: String): Int {
+        var any = 0
         val todos = com.keepsakeai.app.data.preferences.TodoStore(app)
         val reminders0 = com.keepsakeai.app.data.preferences.ReminderStore(app)
         todos.all().filter { !it.done && it.createdAt <= at + 3 * DAY && IntentMatch.settlesByPayment(it.text, it.due, merchant, at) }.forEach { t ->
@@ -207,7 +208,7 @@ object IntentEngine {
             reminders0.update(t.id) { it.copy(status = "dismissed") }
             runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(app, t.id) }
             com.keepsakeai.app.delight.NewForYou.add(app, "Ticked off: ${t.text}", what, t.memoryId)
-            any = true
+            any++
         }
         val reminders = com.keepsakeai.app.data.preferences.ReminderStore(app)
         reminders.all().filter { r ->
@@ -215,7 +216,7 @@ object IntentEngine {
         }.forEach { r ->
             reminders.update(r.id) { it.copy(status = "dismissed") }
             runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(app, r.id) }
-            any = true
+            any++
         }
         return any
     }
@@ -226,8 +227,15 @@ object IntentEngine {
      * It's filed under transfers, not spending, but it still ticks off "Pay credit card bill" and stops its reminders.
      * Safe to call more than once for the same payment.
      */
-    suspend fun onCardBillPaid(app: MindSpaceApp, amount: Double, at: Long, card: String? = null) =
-        onPayment(app, "Credit card bill" + (card?.let { " XX$it" } ?: ""), amount, at)
+    suspend fun onCardBillPaid(app: MindSpaceApp, amount: Double, at: Long, card: String? = null): Int {
+        val merchant = "Credit card bill" + (card?.let { " XX$it" } ?: "")
+        val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            .format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
+        // To-dos and reminders first, on their own: nothing in the intents bookkeeping below can stop them being ticked off.
+        val ticked = runCatching { settleTodosAndReminders(app, merchant, at, "Paid $merchant ${rupees(amount)} on $day") }.getOrDefault(0)
+        runCatching { onPayment(app, merchant, amount, at) }
+        return ticked
+    }
 
     suspend fun onCredit(app: MindSpaceApp, amount: Double, at: Long) {
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
