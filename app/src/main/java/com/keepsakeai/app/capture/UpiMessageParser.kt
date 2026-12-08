@@ -114,6 +114,29 @@ object UpiMessageParser {
         )
     }
 
+    /** A card payment the issuer confirms: amount and the card's last digits. */
+    data class CardPayment(val amount: Double, val card: String?)
+
+    /**
+     * The card company's own "payment received" message, e.g. "Payment of Rs 25,000 has been received towards your
+     * HDFC Bank Credit Card XX1234" or "We have received payment of INR 5,000 on your SBI Card ending 4321".
+     * That's the bill being paid, not money coming in.
+     */
+    fun cardPaymentReceived(sender: String, body: String): CardPayment? {
+        val lower = body.lowercase(Locale.US)
+        val onCard = Regex("""credit\s*card|\bcard\b""").containsMatchIn(lower)
+        val paid = Regex("""(payment|amount|rs\.?|inr|₹).{0,80}?\b(received|credited|realised|realized|posted|processed|successful)\b|\b(received|credited)\b.{0,40}?\bpayment\b""").containsMatchIn(lower)
+        if (!onCard || !paid) return null
+        if (listOf("otp", "is due", "due on", "due by", "minimum amount due", "total amount due", "will be", "failed", "declined", "unsuccessful", "reversed", "refund", "spent", "purchase", "debited").any { it in lower }) return null
+        if (!com.keepsakeai.app.finance.TransferMatcher.isCardBill(lower) && !Regex("""(received|credited)\s+(?:to|on|in|towards|for|into)\s+(?:your\s+)?(?:[a-z]+\s+){0,4}(?:credit\s*)?card""").containsMatchIn(lower) &&
+            !Regex("""payment\b.{0,80}?\b(?:credit\s*)?card""").containsMatchIn(lower)) return null
+        val core = cutTail(body)
+        val amount = debitAmount(core) ?: debitAmount(body) ?: return null
+        if (amount <= 0.0 || amount > 10_000_000) return null
+        val card = Regex("""(?:card|ending|xx|\*{2,})\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?(?:x+|\*+)?\s*([0-9]{4})\b""", RegexOption.IGNORE_CASE).find(core)?.groupValues?.get(1)
+        return CardPayment(amount, card)
+    }
+
     /** ICICI writes "Acc XX029", which none of the longer markers above (acct, account) contain. */
     private val shortAccount = Regex("""\bacc\b""")
 

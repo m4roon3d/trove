@@ -19,7 +19,11 @@ object UpiSmsInboxScanner {
         val credits: List<Pair<ParsedCredit, Long>>,
         val accounts: List<String>,
         val deposits: List<Pair<com.keepsakeai.app.finance.InvestmentMatcher.Deposit, Long>> = emptyList(),
+        /** Card bills paid: the card company's "payment received" messages (raw text kept for de-duplication). */
+        val cardPayments: List<CardPaymentSeen> = emptyList(),
     )
+
+    data class CardPaymentSeen(val payment: UpiMessageParser.CardPayment, val at: Long, val raw: String)
 
     /** Reads inbox SMS from the last [days] days (newest first) and parses UPI/bank debits. Call off the main thread. */
     fun scanRecentInbox(context: Context, days: Int = 30, maxMessages: Int = 5000): List<PendingUpiTransactionEntity> =
@@ -31,6 +35,7 @@ object UpiSmsInboxScanner {
         val credits = mutableListOf<Pair<ParsedCredit, Long>>()
         val accounts = mutableListOf<String>()
         val deposits = mutableListOf<Pair<com.keepsakeai.app.finance.InvestmentMatcher.Deposit, Long>>()
+        val cardPayments = mutableListOf<CardPaymentSeen>()
         val projection = arrayOf(
             Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY,
@@ -57,6 +62,8 @@ object UpiSmsInboxScanner {
                     if (Regex("""^\+?[0-9 ()-]{7,}$""").matches(sender.trim())) continue
                     val deposit = com.keepsakeai.app.finance.InvestmentMatcher.parseDeposit(body, sender)
                     if (deposit != null) { deposits.add(deposit to ts); continue }
+                    val cardPaid = UpiMessageParser.cardPaymentReceived(sender, body)
+                    if (cardPaid != null) { cardPayments.add(CardPaymentSeen(cardPaid, ts, body.trim().take(200))); continue }
                     val parsed = UpiMessageParser.parse(sender, body)
                     if (parsed == null) {
                         UpiMessageParser.parseCredit(sender, body)?.let { credit ->
@@ -84,7 +91,7 @@ object UpiSmsInboxScanner {
                 }
             }
         }
-        return InboxScan(dedupe(results), credits, accounts, deposits)
+        return InboxScan(dedupe(results), credits, accounts, deposits, cardPayments)
     }
 
     /**
