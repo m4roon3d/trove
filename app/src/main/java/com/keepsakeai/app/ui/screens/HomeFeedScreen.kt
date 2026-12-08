@@ -144,6 +144,7 @@ fun HomeFeedScreen(
     val reviewedIds by viewModel.reviewed.collectAsState()
     val reviewPending = remember(allMemories, reviewedIds) { com.keepsakeai.app.review.DailyReview.pending(allMemories, reviewedIds, System.currentTimeMillis()) }
     val expenses by viewModel.expenses.collectAsState()
+    val transfers by viewModel.transfers.collectAsState()
     // New payments in your messages, picked up quietly when home opens (at most every 10 minutes).
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.autoScanSms() }
     val context = LocalContext.current
@@ -348,16 +349,23 @@ fun HomeFeedScreen(
                 }
             }
 
-            // Twins already saved (from before de-duplication) still show as one card.
-            val upcoming = com.keepsakeai.app.data.preferences.ReminderTwins.collapse(
-                reminders.filter { it.isUpcoming() && com.keepsakeai.app.expiry.Expiries.showOnHome(it, System.currentTimeMillis()) }
-            ).sortedBy { it.atMillis }.take(3)
             val nowMs = System.currentTimeMillis()
+            // Card bills paid in the last 10 days (filed as transfers, not spending): they settle "Pay credit card" items.
+            val cardBillsPaid = transfers.filter {
+                it.timestamp > nowMs - 10 * com.keepsakeai.app.ui.spend.DAY && com.keepsakeai.app.finance.TransferMatcher.isCardBill("${it.merchant} ${it.category}")
+            }.map { it.merchant to it.timestamp }
+            // Twins already saved (from before de-duplication) still show as one card; bills already paid don't show at all.
+            val upcoming = com.keepsakeai.app.data.preferences.ReminderTwins.collapse(
+                reminders.filter { r ->
+                    r.isUpcoming() && com.keepsakeai.app.expiry.Expiries.showOnHome(r, nowMs) &&
+                        cardBillsPaid.none { (m, at) -> com.keepsakeai.app.intents.engine.IntentMatch.settlesByPayment(r.title, r.atMillis, m, at) }
+                }
+            ).sortedBy { it.atMillis }.take(3)
             val dayStart = com.keepsakeai.app.ui.spend.startOfDay(nowMs)
             // Calendar events trove can't tick off itself: skip ones already done (to-do ticked, reminder dismissed, bill paid).
             val doneThings = todos.filter { it.done }.map { com.keepsakeai.app.calendar.SettledEvents.Done(it.text, it.doneAt ?: it.due ?: it.createdAt) } +
                 reminders.filter { it.status == "dismissed" }.map { com.keepsakeai.app.calendar.SettledEvents.Done(it.title, it.atMillis) }
-            val paid = expenses.filter { it.timestamp > nowMs - 10 * com.keepsakeai.app.ui.spend.DAY }.map { it.merchant to it.timestamp }
+            val paid = expenses.filter { it.timestamp > nowMs - 10 * com.keepsakeai.app.ui.spend.DAY }.map { it.merchant to it.timestamp } + cardBillsPaid
             val openEvents = calendarEvents.filterNot { com.keepsakeai.app.calendar.SettledEvents.isSettled(it, doneThings, paid) }
             val nextEvent = openEvents.firstOrNull { it.end > nowMs && !(it.allDay && it.begin < dayStart) }
             // Rest of today, or tomorrow morning once the evening sets in.

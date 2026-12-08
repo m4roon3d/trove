@@ -1048,7 +1048,32 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         if (isScanningSms.value) return
         viewModelScope.launch {
             isScanningSms.value = true
+            try { scanSmsBody(days, recover, quiet) } finally { isScanningSms.value = false }
+        }
+    }
+
+    private suspend fun scanSmsBody(days: Int, recover: Boolean, quiet: Boolean) {
+        run {
             val scan = withContext(Dispatchers.IO) { UpiSmsInboxScanner.scanInbox(app, days) }
+            // Card bills paid, first: the payment is a transfer, not spending, but it still ticks off "Pay credit card bill"
+            // and stops its reminders. Safe to repeat, so the last few days are always checked.
+            val recentCut = System.currentTimeMillis() - 4L * 86_400_000
+            val cardDebits = scan.debits.filter { it.parsed.category == "Card bill" }
+            var cardTicked = 0
+            var cardPaid: Pair<Double, Long>? = null
+            cardDebits.filter { it.item.receivedAt >= recentCut }.forEach { sd ->
+                cardTicked += com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, sd.item.amount, sd.item.receivedAt, sd.parsed.toAccount)
+                if (cardPaid == null) cardPaid = sd.item.amount to sd.item.receivedAt
+            }
+            scan.cardPayments.filter { it.at >= recentCut }.forEach { cp ->
+                cardTicked += com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, cp.payment.amount, cp.at, cp.payment.card)
+                if (cardPaid == null) cardPaid = cp.payment.amount to cp.at
+            }
+            if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty()) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
+            val cardNote = if (cardTicked > 0) cardPaid?.let { (amt, at) ->
+                val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
+                "Card bill of ${com.keepsakeai.app.intents.engine.IntentMatch.rupees(amt)} paid on $day: ticked off".also { statusMessage.value = it }
+            } else null
             val found = scan.debits.map { it.item }
             val dismissed = dismissedUpiKeys()
             var added = 0
@@ -1059,15 +1084,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             scan.credits.forEach { (credit, at) -> guard.noteCredit(credit, at); runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCredit(app, credit.amount, at) } }
             scan.deposits.forEach { (d, at) -> com.keepsakeai.app.finance.Deposits.remember(app, d, at) }
             var filedAsTransfers = 0
-            // Card bills paid. The payment is a transfer, not spending, but it still ticks off "Pay credit card bill"
-            // and stops its reminders. Safe to repeat, so the last few days are always checked.
-            val recentCut = System.currentTimeMillis() - 4L * 86_400_000
-            val cardDebits = scan.debits.filter { it.parsed.category == "Card bill" }
-            cardDebits.filter { it.item.receivedAt >= recentCut }.forEach { sd ->
-                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, sd.item.amount, sd.item.receivedAt, sd.parsed.toAccount) }
-            }
             scan.cardPayments.forEach { cp ->
-                if (cp.at >= recentCut) runCatching { com.keepsakeai.app.intents.engine.IntentEngine.onCardBillPaid(app, cp.payment.amount, cp.at, cp.payment.card) }
                 // The card company's confirmation: list it under "not counted as spending" unless the bank's debit for it is there.
                 val debitSeen = cardDebits.any { kotlin.math.abs(it.item.amount - cp.payment.amount) < 1.0 && kotlin.math.abs(it.item.receivedAt - cp.at) < 3L * 86_400_000 }
                 if (!debitSeen && !guard.seenMessage(cp.raw, cp.at, exactTime = true) && !guard.isDuplicate(cp.payment.amount, null, cp.at, wide = true, text = cp.raw)) {
@@ -1081,7 +1098,6 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     filedAsTransfers++
                 }
             }
-            if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty()) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
             scan.debits.forEach { sd ->
                 val item = sd.item
                 if (!recover && (upiKey(item) in dismissed || guard.seenMessage(item.rawMessage, item.receivedAt, exactTime = true))) return@forEach
@@ -1115,7 +1131,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             val transferNote = if (filedAsTransfers > 0) "$filedAsTransfers moved to transfers" else ""
             if (quiet) {
                 if (added > 0) statusMessage.value = "$added new payment${if (added > 1) "s" else ""} from your messages to review"
-                return@launch
+                return@run
             }
             statusMessage.value = when {
                 recover && added > 0 -> "Brought back $added payment${if (added > 1) "s" else ""} to review"
@@ -1125,6 +1141,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 added == 0 -> "Nothing new to review. $transferNote"
                 else -> "Found $added new payment${if (added > 1) "s" else ""} to review" + if (transferNote.isNotEmpty()) " · $transferNote" else ""
             }
+            cardNote?.let { statusMessage.value = it + " · " + statusMessage.value }
         }
     }
 
