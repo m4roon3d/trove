@@ -21,7 +21,10 @@ data class Now(
     val code: Int, val isDay: Boolean, val precip: Double,
 )
 
-data class Hour(val time: LocalDateTime, val temp: Double, val rainChance: Int?, val code: Int, val isDay: Boolean)
+data class Hour(
+    val time: LocalDateTime, val temp: Double, val rainChance: Int?, val code: Int, val isDay: Boolean,
+    val rainMm: Double = 0.0, val gust: Double? = null,
+)
 
 data class Day(
     val date: LocalDate, val code: Int, val max: Double, val min: Double, val rainChance: Int?, val rainMm: Double,
@@ -121,6 +124,8 @@ object WeatherMath {
                 rainChance = h.optJSONArray("precipitation_probability")?.let { a -> if (a.isNull(i)) null else a.optInt(i) },
                 code = h.getJSONArray("weather_code").optInt(i),
                 isDay = h.optJSONArray("is_day")?.optInt(i, 1) == 1,
+                rainMm = h.optJSONArray("precipitation")?.let { a -> if (a.isNull(i)) 0.0 else a.optDouble(i, 0.0) } ?: 0.0,
+                gust = h.optJSONArray("wind_gusts_10m")?.let { a -> if (a.isNull(i)) null else a.optDouble(i) },
             )
         }.filter { !it.time.isBefore(nowTime.withMinute(0)) && !it.temp.isNaN() }.take(hoursAhead)
 
