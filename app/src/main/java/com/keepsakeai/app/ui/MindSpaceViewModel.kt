@@ -1038,11 +1038,17 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         var fixed = 0
         val all = dao.getAllExpenses()
         val used = HashSet<Long>()
-        cardDebits.forEach { sd ->
+        // The same SMS is often stored twice: one payment per amount and card within a few minutes.
+        val distinct = cardDebits.sortedBy { it.item.receivedAt }.fold(mutableListOf<UpiSmsInboxScanner.ScannedDebit>()) { acc, sd ->
+            if (acc.none { CardBills.samePayment(it.item.amount, it.parsed.toAccount, it.item.receivedAt, sd.item.amount, sd.parsed.toAccount, sd.item.receivedAt, 15L * 60_000) }) acc += sd
+            acc
+        }
+        distinct.forEach { sd ->
             val item = sd.item
-            val match = all.firstOrNull {
-                it.id !in used && kotlin.math.abs(it.amount - item.amount) < 1.0 && kotlin.math.abs(it.timestamp - item.receivedAt) <= 36L * 3_600_000
-            }
+            val near = all.filter { kotlin.math.abs(it.amount - item.amount) < 1.0 && kotlin.math.abs(it.timestamp - item.receivedAt) <= 36L * 3_600_000 }
+            val match = near.firstOrNull { it.id !in used }
+            // Already matched to an earlier copy of this payment: nothing to add.
+            if (match == null && near.isNotEmpty()) return@forEach
             if (match != null) {
                 used += match.id
                 val isBill = match.type == TxnType.TRANSFER && com.keepsakeai.app.finance.TransferMatcher.isCardBill("${match.merchant} ${match.category}")
@@ -1054,6 +1060,16 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         return fixed
     }
 
+    /** Removes repeated card-bill payments (same card, same amount to the paisa, within a day and a half); keeps the first. */
+    private suspend fun dedupeCardBills(): Int {
+        val bills = dao.getAllExpenses().filter {
+            it.type == TxnType.TRANSFER && com.keepsakeai.app.finance.TransferMatcher.isCardBill("${it.merchant} ${it.category}")
+        }.sortedBy { it.id }
+        val extra = CardBills.repeats(bills.map { CardBills.Row(it.id, it.amount, it.merchant, it.timestamp) })
+        bills.filter { it.id in extra }.forEach { dao.deleteExpense(it) }
+        return extra.size
+    }
+
     private var lastAutoSmsScan = 0L
 
     /** Quietly reads the last few days of SMS when home opens (at most every 10 minutes), so payments show up on their own. */
@@ -1063,6 +1079,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val now = System.currentTimeMillis()
         if (now - lastAutoSmsScan < 10 * 60_000) return
         lastAutoSmsScan = now
+        viewModelScope.launch { runCatching { withContext(Dispatchers.IO) { dedupeCardBills() } } }
         val p = app.getSharedPreferences("sms_auto", android.content.Context.MODE_PRIVATE)
         val deep = !p.getBoolean("card_bills_v1", false)
         if (deep) p.edit().putBoolean("card_bills_v1", true).apply()
