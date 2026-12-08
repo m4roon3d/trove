@@ -34,9 +34,10 @@ object WeatherRepo {
     /** Fetches again when the last reply is over 30 minutes old, the phone has moved more than 5 km, or [force]. */
     suspend fun refresh(c: Context, force: Boolean = false): Weather? = withContext(Dispatchers.IO) {
         val p = prefs(c)
-        val here = DeviceContext.currentLatLng(c) ?: return@withContext cached(c)
         val lastLat = p.getFloat("lat", Float.NaN).toDouble()
         val lastLng = p.getFloat("lng", Float.NaN).toDouble()
+        // In the background the phone may not hand out a position; then use where it last was.
+        val here = DeviceContext.currentLatLng(c) ?: (if (lastLat.isNaN()) null else lastLat to lastLng) ?: return@withContext cached(c)
         val moved = lastLat.isNaN() || PhoneAlbums.km(here, lastLat to lastLng) > MOVED_KM
         val fresh = System.currentTimeMillis() - p.getLong("at", 0L) < STALE_MS
         if (!force && fresh && !moved) return@withContext cached(c)
@@ -45,7 +46,7 @@ object WeatherRepo {
         val ll = String.format(Locale.US, "latitude=%.4f&longitude=%.4f", lat, lng)
         val base = "https://api.open-meteo.com/v1/forecast?$ll" +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m" +
-            "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
+            "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,wind_gusts_10m" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset,wind_speed_10m_max" +
             "&timezone=auto&forecast_days=7"
         // ECMWF first; if that model can't serve this spot, Open-Meteo's own best pick.
@@ -61,6 +62,44 @@ object WeatherRepo {
         p.edit().putString("forecast", forecast).putString("air", air).putString("place", place).putString("model", model)
             .putLong("at", System.currentTimeMillis()).putFloat("lat", lat.toFloat()).putFloat("lng", lng.toFloat()).apply()
         cached(c)
+    }
+
+    // ── Alerts ─────────────────────────────────────────────────────
+
+    fun alertsOn(c: Context) = prefs(c).getBoolean("alerts_on", true)
+    fun setAlertsOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("alerts_on", on).apply()
+
+    private fun feedFile(c: Context) = java.io.File(c.cacheDir, "sachet_rss.xml")
+
+    /** Re-reads the NDMA Sachet feed when the copy is over 30 minutes old. */
+    suspend fun refreshOfficial(c: Context) = withContext(Dispatchers.IO) {
+        val f = feedFile(c)
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() < STALE_MS) return@withContext
+        get("https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml")?.takeIf { "<item" in it }?.let { runCatching { f.writeText(it) } }
+    }
+
+    /** Forecast alerts plus official ones naming where you are (from the last copy of the feed; no network). */
+    fun alerts(c: Context, w: Weather?): List<WeatherAlert> {
+        if (w == null) return emptyList()
+        val forecast = WeatherAlerts.fromForecast(w, java.time.LocalDateTime.now())
+        val official = runCatching {
+            val f = feedFile(c)
+            if (!f.exists()) emptyList() else WeatherAlerts.officialFor(WeatherAlerts.parseFeed(f.readText()), WeatherAlerts.areaNames(w.place), System.currentTimeMillis())
+        }.getOrDefault(emptyList())
+        return official + forecast
+    }
+
+    /** Alerts not sent before; marks them sent. Keys older than three days are forgotten. */
+    fun unsent(c: Context, alerts: List<WeatherAlert>): List<WeatherAlert> {
+        val p = prefs(c)
+        val now = System.currentTimeMillis()
+        val sent = p.getStringSet("sent", emptySet()).orEmpty()
+            .mapNotNull { e -> e.substringBefore('|').let { k -> e.substringAfter('|').toLongOrNull()?.let { k to it } } }
+            .filter { now - it.second < 3 * 86_400_000L }.toMap().toMutableMap()
+        val fresh = alerts.filter { it.key !in sent }
+        fresh.forEach { sent[it.key] = now }
+        p.edit().putStringSet("sent", sent.map { "${it.key}|${it.value}" }.toSet()).apply()
+        return fresh
     }
 
     private fun get(url: String): String? = runCatching {

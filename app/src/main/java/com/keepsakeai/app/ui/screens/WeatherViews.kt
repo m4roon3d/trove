@@ -61,6 +61,7 @@ import com.keepsakeai.app.context.DeviceContext
 import com.keepsakeai.app.ui.MindSpaceViewModel
 import com.keepsakeai.app.ui.components.GlassCard
 import com.keepsakeai.app.ui.components.GradientButton
+import com.keepsakeai.app.ui.theme.Flow
 import com.keepsakeai.app.ui.theme.Gap
 import com.keepsakeai.app.ui.theme.LocalFlow
 import com.keepsakeai.app.ui.theme.Ts
@@ -73,15 +74,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val white = Color.White
-private val soft = Color.White.copy(alpha = 0.78f)
-private val faint = Color.White.copy(alpha = 0.18f)
-
-/** The weather dashboard at the top of home: now, the next 24 hours, the next five days, and the air. */
+/** The weather card at the top of home, in the app's theme: now and the next five days; tap for the day's details. */
 @Composable
 fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val c = LocalFlow.current
     val weather by viewModel.weather.collectAsState()
+    val alerts by viewModel.weatherAlerts.collectAsState()
+    val alertsOn by viewModel.weatherAlertsOn.collectAsState()
     var canLocate by remember { mutableStateOf(DeviceContext.hasLocationPermission(context)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         canLocate = DeviceContext.hasLocationPermission(context)
@@ -92,173 +92,164 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
     val w = weather
     if (w == null) {
         GlassCard(modifier.fillMaxWidth()) {
-            val c = LocalFlow.current
-            Text(if (canLocate) "Getting the weather…" else "Weather where you are", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
-            if (!canLocate) {
-                Text("Allow location to see conditions here and the next five days.", fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = Gap.xs))
-                Spacer(Modifier.size(Gap.m))
-                GradientButton("allow location", onClick = {
-                    ask.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.WbCloudy, null, tint = Flow.Indigo, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(Gap.s))
+                Text(if (canLocate) "Getting the weather…" else "Weather where you are", fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text, modifier = Modifier.weight(1f))
+                if (!canLocate) Text(
+                    "allow location", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        ask.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    }.padding(Gap.xs)
+                )
             }
         }
         return
     }
 
     val sky = WeatherMath.sky(w.now.code)
+    val today = w.days.firstOrNull()
     var open by remember { mutableStateOf(false) }
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(skyBrush(sky, w.now.isDay))
-            .clickable { open = !open }.padding(Gap.l)
-    ) {
-        // Where and when.
+    GlassCard(modifier.fillMaxWidth(), onClick = { open = !open }) {
+        // Now: icon, temperature and condition, place; air quality on the right.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.LocationOn, null, tint = soft, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(w.place ?: "Here", fontSize = Ts.meta, color = soft, modifier = Modifier.weight(1f), maxLines = 1)
-            Text("updated " + clock(w.fetchedAt), fontSize = Ts.caption, color = soft)
-        }
-        // Now.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Gap.s)) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Flow.Indigo.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(icon(sky, w.now.isDay), WeatherMath.label(w.now.code), tint = Flow.Indigo, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.width(Gap.m))
             Column(Modifier.weight(1f)) {
-                Text("${w.now.temp.roundToInt()}°", fontSize = 64.sp, fontWeight = FontWeight.Light, color = white, lineHeight = 66.sp)
-                Text(WeatherMath.label(w.now.code), fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = white)
-                val today = w.days.firstOrNull()
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${w.now.temp.roundToInt()}°", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = c.text, lineHeight = 28.sp)
+                    Spacer(Modifier.width(Gap.s))
+                    Text(WeatherMath.label(w.now.code), fontSize = Ts.body, color = c.text, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
+                }
                 Text(
-                    listOfNotNull("feels ${w.now.feels.roundToInt()}°", today?.let { "H ${it.max.roundToInt()}°  L ${it.min.roundToInt()}°" }).joinToString(" · "),
-                    fontSize = Ts.meta, color = soft
+                    listOfNotNull(today?.let { "H ${it.max.roundToInt()}°  L ${it.min.roundToInt()}°" }, "feels ${w.now.feels.roundToInt()}°", w.place?.substringBefore(","))
+                        .joinToString(" · "),
+                    fontSize = Ts.meta, color = c.muted, maxLines = 1
                 )
             }
-            Icon(icon(sky, w.now.isDay), null, tint = white, modifier = Modifier.size(84.dp))
+            w.air?.let { a ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(aqiColor(a.aqi).copy(alpha = 0.16f)).padding(horizontal = Gap.s, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(aqiColor(a.aqi)))
+                    Spacer(Modifier.width(4.dp))
+                    Text("AQI ${a.aqi}", fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = c.text)
+                }
+            }
         }
 
-        // Stats.
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.padding(top = Gap.m)) {
-            val today = w.days.firstOrNull()
-            Stat(Icons.Rounded.WaterDrop, "${w.now.humidity}%", "humidity", Modifier.weight(1f))
-            Stat(Icons.Rounded.Air, "${w.now.wind.roundToInt()} km/h", WeatherMath.compass(w.now.windDir), Modifier.weight(1f))
-            Stat(Icons.Rounded.WbSunny, today?.uv?.let { "UV ${it.roundToInt()}" } ?: "UV –", today?.uv?.let { WeatherMath.uvLabel(it) } ?: "", Modifier.weight(1f))
-            val air = w.air
-            Stat(null, air?.let { "AQI ${it.aqi}" } ?: "AQI –", air?.label ?: "", Modifier.weight(1f), dot = air?.let { aqiColor(it.aqi) })
+        // Alerts, if any.
+        alerts.take(2).forEach { a ->
+            Row(
+                Modifier.padding(top = Gap.s).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background((if (a.severe) Flow.Rose else Flow.Amber).copy(alpha = 0.12f)).padding(horizontal = Gap.s, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (a.severe) Icons.Rounded.Thunderstorm else Icons.Rounded.Umbrella, null, tint = if (a.severe) Flow.Rose else Flow.Amber, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(a.title, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = if (open) 3 else 1)
+            }
         }
 
-        // Next 24 hours: temperature line over rain-chance bars.
-        if (w.hours.size >= 6) {
-            Spacer(Modifier.size(Gap.m))
-            HourChart(w.hours)
-        }
-
-        // Next five days.
+        // Next five days, side by side.
         if (w.days.size > 1) {
-            Spacer(Modifier.size(Gap.m))
-            Days(w.days.drop(1).take(5), w.days)
+            Row(Modifier.padding(top = Gap.m)) {
+                w.days.drop(1).take(5).forEach { d ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).lowercase(), fontSize = Ts.caption, color = c.muted)
+                        Icon(icon(WeatherMath.sky(d.code), true), WeatherMath.label(d.code), tint = Flow.Indigo, modifier = Modifier.padding(vertical = 2.dp).size(18.dp))
+                        Text("${d.max.roundToInt()}° ${d.min.roundToInt()}°", fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = c.text)
+                        Text(d.rainChance?.takeIf { it >= 20 }?.let { "$it%" } ?: " ", fontSize = Ts.caption, color = Flow.Sky)
+                    }
+                }
+            }
         }
 
         if (open) {
-            val today = w.days.firstOrNull()
-            Spacer(Modifier.size(Gap.m))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.WbTwilight, null, tint = soft, modifier = Modifier.size(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs), modifier = Modifier.padding(top = Gap.m)) {
+                Stat(Icons.Rounded.WaterDrop, "${w.now.humidity}%", "humidity", Modifier.weight(1f))
+                Stat(Icons.Rounded.Air, "${w.now.wind.roundToInt()} km/h", WeatherMath.compass(w.now.windDir), Modifier.weight(1f))
+                Stat(Icons.Rounded.WbSunny, today?.uv?.let { "UV ${it.roundToInt()}" } ?: "UV –", today?.uv?.let { WeatherMath.uvLabel(it) } ?: "", Modifier.weight(1f))
+                Stat(null, w.air?.let { "AQI ${it.aqi}" } ?: "AQI –", w.air?.label ?: "", Modifier.weight(1f), dot = w.air?.let { aqiColor(it.aqi) })
+            }
+            if (w.hours.size >= 6) {
+                Spacer(Modifier.size(Gap.m))
+                HourChart(w.hours)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Gap.s)) {
+                Icon(Icons.Rounded.WbTwilight, null, tint = c.muted, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(Gap.xs))
                 Text(
                     listOfNotNull(
-                        today?.sunrise?.let { "sunrise " + it.format(hm) }, today?.sunset?.let { "sunset " + it.format(hm) },
-                        today?.let { if (it.rainMm >= 0.1) "rain today ${"%.1f".format(Locale.US, it.rainMm)} mm" else null },
-                        w.air?.pm25?.let { "PM2.5 ${it.roundToInt()} µg/m³" },
+                        today?.sunrise?.let { "sunrise " + it.format(hm).lowercase() }, today?.sunset?.let { "sunset " + it.format(hm).lowercase() },
+                        w.air?.pm25?.let { "PM2.5 ${it.roundToInt()}" }, "updated " + clock(w.fetchedAt),
                     ).joinToString(" · "),
-                    fontSize = Ts.meta, color = soft
+                    fontSize = Ts.caption, color = c.muted
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Gap.s)) {
+                Text("rain & severe weather alerts", fontSize = Ts.meta, color = c.text, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = alertsOn, onCheckedChange = { viewModel.setWeatherAlerts(it) })
+            }
+            Text(
+                "forecast: ECMWF via Open-Meteo · air: Copernicus CAMS (India AQI) · official alerts: NDMA Sachet",
+                fontSize = Ts.caption, color = c.muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = Gap.xs)
+            )
         }
-        Text(
-            "forecast: ECMWF via Open-Meteo · air: Copernicus CAMS, India AQI",
-            fontSize = Ts.caption, color = soft.copy(alpha = 0.6f), modifier = Modifier.padding(top = Gap.s)
-        )
     }
 }
 
 @Composable
 private fun Stat(icon: ImageVector?, value: String, label: String, modifier: Modifier, dot: Color? = null) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(faint).padding(horizontal = Gap.s, vertical = Gap.s)) {
+    val c = LocalFlow.current
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(c.glass).padding(horizontal = Gap.s, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (dot != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-            else if (icon != null) Icon(icon, null, tint = soft, modifier = Modifier.size(12.dp))
+            if (dot != null) Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+            else if (icon != null) Icon(icon, null, tint = Flow.Indigo, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(4.dp))
-            Text(value, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = white, maxLines = 1)
+            Text(value, fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1)
         }
-        Text(label, fontSize = Ts.caption, color = soft, maxLines = 1)
+        Text(label, fontSize = Ts.caption, color = c.muted, maxLines = 1)
     }
 }
 
 @Composable
 private fun HourChart(hours: List<Hour>) {
+    val c = LocalFlow.current
+    val line = Flow.Indigo
+    val bars = Flow.Sky
     val temps = hours.map { it.temp }
     val lo = temps.min()
     val hi = temps.max().coerceAtLeast(lo + 1)
     Column {
-        Text("next 24 hours", fontSize = Ts.caption, color = soft)
-        Canvas(Modifier.fillMaxWidth().height(72.dp).padding(top = 4.dp)) {
+        Text("next 24 hours", fontSize = Ts.caption, color = c.muted)
+        Canvas(Modifier.fillMaxWidth().height(48.dp).padding(top = 4.dp)) {
             val n = hours.size
             val step = size.width / (n - 1)
-            val top = 14f
-            val bottom = size.height - 6f
-            // Rain chances as soft bars along the bottom.
+            val top = 8f
+            val bottom = size.height - 4f
             hours.forEachIndexed { i, h ->
                 val p = (h.rainChance ?: 0) / 100f
                 if (p > 0.05f) {
-                    val bh = (size.height * 0.45f) * p
-                    drawRoundRect(
-                        Color(0xFF9FD3FF).copy(alpha = 0.55f), topLeft = Offset(i * step - step * 0.3f, size.height - bh),
-                        size = Size(step * 0.6f, bh), cornerRadius = CornerRadius(4f, 4f)
-                    )
+                    val bh = (size.height * 0.5f) * p
+                    drawRoundRect(bars.copy(alpha = 0.35f), topLeft = Offset(i * step - step * 0.3f, size.height - bh), size = Size(step * 0.6f, bh), cornerRadius = CornerRadius(3f, 3f))
                 }
             }
-            // Temperature line.
             fun y(t: Double) = (bottom - (bottom - top) * ((t - lo) / (hi - lo))).toFloat()
             val path = Path()
             hours.forEachIndexed { i, h -> if (i == 0) path.moveTo(0f, y(h.temp)) else path.lineTo(i * step, y(h.temp)) }
-            drawPath(path, white, style = Stroke(width = 4f, cap = StrokeCap.Round))
-            drawCircle(white, 7f, Offset(0f, y(hours.first().temp)))
+            drawPath(path, line, style = Stroke(width = 3f, cap = StrokeCap.Round))
+            drawCircle(line, 5f, Offset(0f, y(hours.first().temp)))
         }
-        // Labels every 6 hours.
         Row(Modifier.fillMaxWidth()) {
             hours.filterIndexed { i, _ -> i % 6 == 0 }.forEach { h ->
-                Column(Modifier.weight(1f)) {
-                    Text("${h.temp.roundToInt()}°", fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = white)
-                    Text(h.time.format(DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)).lowercase(), fontSize = Ts.caption, color = soft)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Days(days: List<Day>, all: List<Day>) {
-    val lo = all.minOf { it.min }
-    val hi = all.maxOf { it.max }.coerceAtLeast(lo + 1)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("next 5 days", fontSize = Ts.caption, color = soft)
-        days.forEach { d ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.date.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).lowercase(), fontSize = Ts.meta, color = white, modifier = Modifier.width(40.dp))
-                Icon(icon(WeatherMath.sky(d.code), true), WeatherMath.label(d.code), tint = white, modifier = Modifier.size(20.dp))
                 Text(
-                    d.rainChance?.takeIf { it >= 20 }?.let { "$it%" } ?: "", fontSize = Ts.caption, color = Color(0xFFBFE4FF),
-                    modifier = Modifier.width(40.dp).padding(start = 6.dp)
+                    "${h.time.format(DateTimeFormatter.ofPattern("ha", Locale.ENGLISH)).lowercase()} ${h.temp.roundToInt()}°",
+                    fontSize = Ts.caption, color = c.muted, modifier = Modifier.weight(1f)
                 )
-                Text("${d.min.roundToInt()}°", fontSize = Ts.meta, color = soft, modifier = Modifier.width(32.dp))
-                // Each day's range on the week's scale.
-                Canvas(Modifier.weight(1f).height(8.dp)) {
-                    val r = size.height / 2
-                    drawRoundRect(faint, cornerRadius = CornerRadius(r, r))
-                    val x0 = size.width * ((d.min - lo) / (hi - lo)).toFloat()
-                    val x1 = size.width * ((d.max - lo) / (hi - lo)).toFloat()
-                    drawRoundRect(
-                        Brush.horizontalGradient(listOf(Color(0xFF9FD3FF), Color(0xFFFFD27A), Color(0xFFFF9A6B)), startX = 0f, endX = size.width),
-                        topLeft = Offset(x0, 0f), size = Size((x1 - x0).coerceAtLeast(size.height), size.height), cornerRadius = CornerRadius(r, r)
-                    )
-                }
-                Text("${d.max.roundToInt()}°", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = white, modifier = Modifier.padding(start = 8.dp).width(32.dp))
             }
         }
     }
@@ -277,19 +268,6 @@ private fun icon(sky: Sky, day: Boolean): ImageVector = when (sky) {
     Sky.RAIN, Sky.HEAVY_RAIN -> Icons.Rounded.Umbrella
     Sky.STORM -> Icons.Rounded.Thunderstorm
     Sky.SNOW -> Icons.Rounded.AcUnit
-}
-
-/** A sky to match: warm blue for clear days, slate for cloud, deep blue for rain, indigo at night. */
-private fun skyBrush(sky: Sky, day: Boolean): Brush {
-    val colors = when {
-        !day -> listOf(Color(0xFF1B2347), Color(0xFF2E3A6E), Color(0xFF4A4F8C))
-        sky == Sky.CLEAR -> listOf(Color(0xFF2F80ED), Color(0xFF56A8F5), Color(0xFFF2B65A))
-        sky == Sky.PARTLY -> listOf(Color(0xFF3F7CC8), Color(0xFF6FA3D8), Color(0xFFB9C9D8))
-        sky == Sky.STORM -> listOf(Color(0xFF2B2D42), Color(0xFF474A6B), Color(0xFF6B5B95))
-        sky == Sky.RAIN || sky == Sky.HEAVY_RAIN || sky == Sky.DRIZZLE -> listOf(Color(0xFF26456E), Color(0xFF3D6A99), Color(0xFF6C8FB3))
-        else -> listOf(Color(0xFF55657A), Color(0xFF7D8DA1), Color(0xFFA9B5C3))
-    }
-    return Brush.linearGradient(colors)
 }
 
 private fun aqiColor(aqi: Int) = when {

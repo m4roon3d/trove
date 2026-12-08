@@ -1320,11 +1320,22 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     private var weatherJob: kotlinx.coroutines.Job? = null
 
     /** Fresh weather when the last is over 30 minutes old or the phone moved; [force] fetches now. */
+    val weatherAlerts = MutableStateFlow(com.keepsakeai.app.weather.WeatherRepo.alerts(app, weather.value))
+    val weatherAlertsOn = MutableStateFlow(com.keepsakeai.app.weather.WeatherRepo.alertsOn(app))
+
     fun refreshWeather(force: Boolean = false) {
         if (weatherJob?.isActive == true) return
         weatherJob = viewModelScope.launch {
             com.keepsakeai.app.weather.WeatherRepo.refresh(app, force)?.let { weather.value = it }
+            runCatching { com.keepsakeai.app.weather.WeatherRepo.refreshOfficial(app) }
+            weatherAlerts.value = withContext(Dispatchers.IO) { com.keepsakeai.app.weather.WeatherRepo.alerts(app, weather.value) }
         }
+    }
+
+    fun setWeatherAlerts(on: Boolean) {
+        com.keepsakeai.app.weather.WeatherRepo.setAlertsOn(app, on)
+        weatherAlertsOn.value = on
+        if (on) com.keepsakeai.app.worker.WeatherAlertWorker.schedule(app) else com.keepsakeai.app.worker.WeatherAlertWorker.cancel(app)
     }
 
     // ── Phone files: search, albums, lost & found, tidy-up ────────
