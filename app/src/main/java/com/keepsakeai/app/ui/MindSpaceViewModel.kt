@@ -1315,6 +1315,18 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ── Weather (Open-Meteo, ECMWF) ────────────────────────────────
+    val weather = MutableStateFlow(com.keepsakeai.app.weather.WeatherRepo.cached(app))
+    private var weatherJob: kotlinx.coroutines.Job? = null
+
+    /** Fresh weather when the last is over 30 minutes old or the phone moved; [force] fetches now. */
+    fun refreshWeather(force: Boolean = false) {
+        if (weatherJob?.isActive == true) return
+        weatherJob = viewModelScope.launch {
+            com.keepsakeai.app.weather.WeatherRepo.refresh(app, force)?.let { weather.value = it }
+        }
+    }
+
     // ── Phone files: search, albums, lost & found, tidy-up ────────
     /** What trove has read off the phone (on the phone only), and what it made of it. */
     data class PhoneState(
