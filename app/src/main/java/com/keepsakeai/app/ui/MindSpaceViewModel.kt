@@ -1032,6 +1032,40 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
      * [recover]: bring back payments that were cleared or dismissed from the queue (they're skipped otherwise); anything
      * already approved, or still waiting, is still skipped.
      */
+    /** "Check messages": what trove read from recent SMS, plus what a card-bill payment would tick off. Null while closed. */
+    val smsCheck = MutableStateFlow<List<String>?>(null)
+
+    fun checkSms(days: Int = 4) {
+        viewModelScope.launch {
+            smsCheck.value = listOf("Reading your messages…")
+            val lines = mutableListOf<String>()
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_SMS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            lines += "SMS permission: " + if (granted) "allowed" else "NOT allowed (trove can't read any messages)"
+            lines += "Reading messages: " + if (isScanningSms.value) "busy right now" else "idle"
+            val seen = withContext(Dispatchers.IO) { UpiSmsInboxScanner.diagnose(app, days) }
+            if (seen == null) lines += "The phone refused to hand over the SMS inbox."
+            else {
+                lines += "${seen.size} messages in the last $days days; ${seen.count { !it.verdict.startsWith("not a") && !it.verdict.startsWith("skipped") }} about money."
+                val open = todoStore.all().filter { !it.done }.map { "to-do: ${it.text}" } +
+                    reminderStore.all().filter { it.isUpcoming() }.map { "reminder: ${it.title}" }
+                val fmt = java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.ENGLISH)
+                seen.filter { !it.verdict.startsWith("not a") && !it.verdict.startsWith("skipped") || it.sender.contains("bk", true) || it.sender.contains("bank", true) }
+                    .take(40).forEach { m ->
+                        lines += "• ${fmt.format(java.util.Date(m.at))} · ${m.sender}\n  → ${m.verdict}\n  \"${m.text}\""
+                        if (m.verdict.startsWith("card bill")) {
+                            val ticks = open.filter { o ->
+                                com.keepsakeai.app.intents.engine.IntentMatch.settlesByPayment(o.substringAfter(": "), null, "Credit card bill", m.at)
+                            }
+                            lines += "  would tick off: " + (ticks.joinToString("; ").ifBlank { "nothing open matches" })
+                        }
+                    }
+            }
+            lines += "Open now: " + (todoStore.all().count { !it.done }).toString() + " to-dos, " + reminderStore.all().count { it.isUpcoming() } + " reminders"
+            smsCheck.value = lines
+        }
+    }
+
     private var lastAutoSmsScan = 0L
 
     /** Quietly reads the last few days of SMS when home opens (at most every 10 minutes), so payments show up on their own. */

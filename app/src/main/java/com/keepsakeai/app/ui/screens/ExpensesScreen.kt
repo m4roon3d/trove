@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -423,8 +424,26 @@ fun ExpensesScreen(
                         onRecover = {
                             if (hasSmsPermission(context)) viewModel.scanSmsInboxForUpi(smsDays, recover = true)
                             else smsPermission.launch(Manifest.permission.READ_SMS)
-                        }
+                        },
+                        onCheck = { viewModel.checkSms() }
                     )
+                    val check by viewModel.smsCheck.collectAsState()
+                    check?.let { lines ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { viewModel.smsCheck.value = null },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = { viewModel.smsCheck.value = null }) { Text("close") } },
+                            dismissButton = {
+                                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                                androidx.compose.material3.TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(lines.joinToString("\n"))) }) { Text("copy") }
+                            },
+                            title = { Text("What trove read") },
+                            text = {
+                                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                                    items(lines.size) { i -> Text(lines[i], fontSize = Ts.meta, modifier = Modifier.padding(vertical = 3.dp)) }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -878,7 +897,7 @@ private fun ImportCard(
     smsDays: Int, onDays: (Int) -> Unit,
     scanning: Boolean, blocked: Boolean, canRemove: Boolean,
     onScan: () -> Unit, onOpenAppInfo: () -> Unit, onRemoveAll: () -> Unit,
-    cleaning: Boolean = false, onTidy: () -> Unit = {}, onRecover: () -> Unit = {},
+    cleaning: Boolean = false, onTidy: () -> Unit = {}, onRecover: () -> Unit = {}, onCheck: () -> Unit = {},
 ) {
     val c = LocalFlow.current
     GlassCard(Modifier.fillMaxWidth()) {
@@ -912,6 +931,11 @@ private fun ImportCard(
             "Bring back cleared payments: re-reads your messages for ones you cleared or dismissed",
             fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Emerald,
             modifier = Modifier.padding(top = Gap.s).clip(RoundedCornerShape(50)).clickable(enabled = !scanning, onClick = onRecover).padding(horizontal = Gap.s, vertical = Gap.s)
+        )
+        Text(
+            "Check messages: see what trove read from the last 4 days",
+            fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.muted,
+            modifier = Modifier.padding(top = Gap.s).clip(RoundedCornerShape(50)).clickable(onClick = onCheck).padding(horizontal = Gap.s, vertical = Gap.s)
         )
         if (canRemove) {
             Text(

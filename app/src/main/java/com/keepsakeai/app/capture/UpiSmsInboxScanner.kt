@@ -94,6 +94,42 @@ object UpiSmsInboxScanner {
         return InboxScan(dedupe(results), credits, accounts, deposits, cardPayments)
     }
 
+    /** One message and how trove read it, for "check messages". */
+    data class Seen(val at: Long, val sender: String, val text: String, val verdict: String)
+
+    /**
+     * Every SMS from the last [days] days and what trove made of it, for finding out why a payment was missed.
+     * Returns null when the inbox can't be read at all (no permission, or the phone refused the query).
+     */
+    fun diagnose(context: Context, days: Int = 4): List<Seen>? {
+        val since = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+        val out = mutableListOf<Seen>()
+        val ok = runCatching {
+            context.contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI, arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                "${Telephony.Sms.DATE} >= ?", arrayOf(since.toString()), "${Telephony.Sms.DATE} DESC"
+            )?.use { c ->
+                while (c.moveToNext() && out.size < 300) {
+                    val sender = c.getString(0).orEmpty()
+                    val body = c.getString(1).orEmpty()
+                    val ts = c.getLong(2)
+                    val verdict = when {
+                        Regex("""^\+?[0-9 ()-]{7,}$""").matches(sender.trim()) -> "skipped: from a personal number"
+                        com.keepsakeai.app.finance.InvestmentMatcher.parseDeposit(body, sender) != null -> "deposit opened"
+                        else -> UpiMessageParser.cardPaymentReceived(sender, body)?.let { "card bill paid (card company's message): ₹${it.amount}" + (it.card?.let { c -> " to card $c" } ?: "") }
+                            ?: UpiMessageParser.parse(sender, body)?.let { p ->
+                                (if (p.category == "Card bill") "card bill paid: " else "payment: ") + "₹${p.amount} to ${p.merchant}" + (p.account?.let { " from $it" } ?: "")
+                            }
+                            ?: UpiMessageParser.parseCredit(sender, body)?.let { "money in: ₹${it.amount}" }
+                            ?: "not a payment"
+                    }
+                    out += Seen(ts, sender, body.replace(Regex("\\s+"), " ").take(160), verdict)
+                }
+            } != null
+        }.getOrDefault(false)
+        return if (ok) out else null
+    }
+
     /**
      * Phones often keep the same SMS twice (dual SIM, RCS, OEM backups) and banks
      * sometimes send a debit alert twice. Collapse by UPI ref, else by same amount
