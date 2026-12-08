@@ -1,0 +1,88 @@
+package com.keepsakeai.app.weather
+
+import android.content.Context
+import com.keepsakeai.app.context.DeviceContext
+import com.keepsakeai.app.phone.PhoneAlbums
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Weather for where the phone is, from Open-Meteo (free, no key) using ECMWF's IFS model, the strongest
+ * open global model; air quality from Copernicus CAMS through Open-Meteo, shown on India's AQI scale.
+ * The last reply is kept so the card shows instantly and works offline.
+ */
+object WeatherRepo {
+    private val http by lazy { OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build() }
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("weather", Context.MODE_PRIVATE)
+
+    private const val STALE_MS = 30 * 60_000L
+    private const val MOVED_KM = 5.0
+
+    /** What was fetched last, or null. */
+    fun cached(c: Context): Weather? {
+        val p = prefs(c)
+        val f = p.getString("forecast", null) ?: return null
+        return runCatching {
+            WeatherMath.parse(f, p.getString("air", null), p.getString("place", null), p.getLong("at", 0L), p.getString("model", "ecmwf_ifs")!!)
+        }.getOrNull()
+    }
+
+    /** Fetches again when the last reply is over 30 minutes old, the phone has moved more than 5 km, or [force]. */
+    suspend fun refresh(c: Context, force: Boolean = false): Weather? = withContext(Dispatchers.IO) {
+        val p = prefs(c)
+        val here = DeviceContext.currentLatLng(c) ?: return@withContext cached(c)
+        val lastLat = p.getFloat("lat", Float.NaN).toDouble()
+        val lastLng = p.getFloat("lng", Float.NaN).toDouble()
+        val moved = lastLat.isNaN() || PhoneAlbums.km(here, lastLat to lastLng) > MOVED_KM
+        val fresh = System.currentTimeMillis() - p.getLong("at", 0L) < STALE_MS
+        if (!force && fresh && !moved) return@withContext cached(c)
+
+        val (lat, lng) = here
+        val ll = String.format(Locale.US, "latitude=%.4f&longitude=%.4f", lat, lng)
+        val base = "https://api.open-meteo.com/v1/forecast?$ll" +
+            "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m" +
+            "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset,wind_speed_10m_max" +
+            "&timezone=auto&forecast_days=7"
+        // ECMWF first; if that model can't serve this spot, Open-Meteo's own best pick.
+        var model = "ecmwf_ifs"
+        var forecast = get("$base&models=ecmwf_ifs")?.takeIf { usable(it) }
+        if (forecast == null) { model = "best_match"; forecast = get(base)?.takeIf { usable(it) } }
+        if (forecast == null) return@withContext cached(c)
+        // ECMWF has no rain chances of its own; borrow Open-Meteo's best pick for those when missing.
+        if (model == "ecmwf_ifs") forecast = fillRainChances(forecast, base)
+
+        val air = get("https://air-quality-api.open-meteo.com/v1/air-quality?$ll&current=pm2_5,pm10&timezone=auto")
+        val place = DeviceContext.placeNameAt(c, lat, lng)?.split(", ")?.take(2)?.joinToString(", ")
+        p.edit().putString("forecast", forecast).putString("air", air).putString("place", place).putString("model", model)
+            .putLong("at", System.currentTimeMillis()).putFloat("lat", lat.toFloat()).putFloat("lng", lng.toFloat()).apply()
+        cached(c)
+    }
+
+    private fun get(url: String): String? = runCatching {
+        http.newCall(Request.Builder().url(url).header("User-Agent", "trove-android").build()).execute().use { r ->
+            if (r.isSuccessful) r.body?.string() else null
+        }
+    }.getOrNull()
+
+    private fun usable(json: String) = runCatching {
+        val o = org.json.JSONObject(json)
+        o.has("current") && o.has("daily") && !o.getJSONObject("current").optDouble("temperature_2m").isNaN()
+    }.getOrDefault(false)
+
+    private fun fillRainChances(forecast: String, base: String): String = runCatching {
+        val o = org.json.JSONObject(forecast)
+        val daily = o.getJSONObject("daily")
+        val hourly = o.getJSONObject("hourly")
+        fun allNull(a: org.json.JSONArray?) = a == null || (0 until a.length()).all { a.isNull(it) }
+        if (!allNull(daily.optJSONArray("precipitation_probability_max")) && !allNull(hourly.optJSONArray("precipitation_probability"))) return forecast
+        val other = get(base)?.let { org.json.JSONObject(it) } ?: return forecast
+        other.optJSONObject("daily")?.optJSONArray("precipitation_probability_max")?.let { daily.put("precipitation_probability_max", it) }
+        other.optJSONObject("hourly")?.optJSONArray("precipitation_probability")?.let { hourly.put("precipitation_probability", it) }
+        o.toString()
+    }.getOrDefault(forecast)
+}

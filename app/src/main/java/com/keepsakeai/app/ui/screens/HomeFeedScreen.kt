@@ -298,6 +298,11 @@ fun HomeFeedScreen(
             }
         } else {
         if (!searching) {
+            // Weather where you are, at the top.
+            item(key = "weather", span = StaggeredGridItemSpan.FullLine) {
+                WeatherDashboard(viewModel)
+            }
+
             // Quick capture composer
             item(span = StaggeredGridItemSpan.FullLine) {
                 GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(start = Gap.s, end = Gap.m, top = Gap.s, bottom = Gap.m)) {
