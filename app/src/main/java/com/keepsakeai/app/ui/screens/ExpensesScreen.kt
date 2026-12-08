@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LocalHospital
@@ -504,6 +505,13 @@ fun ExpensesScreen(
             }
         }
 
+        // Credit card bills paid in this period: shown, but not added to spending (the card's purchases already are).
+        val cardBills = transfers.inRange(range).filter { com.keepsakeai.app.finance.TransferMatcher.isCardBill("${it.merchant} ${it.category}") }
+            .sortedByDescending { it.timestamp }
+        if (cardBills.isNotEmpty()) {
+            item { CardBillsCard(cardBills, currency, period.label) }
+        }
+
         item { BudgetsCard(budgetRows, onEdit = { editBudgets = true }) }
         if (expenses.isNotEmpty()) {
             item { AskMoneyCard(onAsk = onAskPilot) }
@@ -918,6 +926,36 @@ private fun ImportCard(
                 "Remove imported", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Rose,
                 modifier = Modifier.padding(top = Gap.s).clip(RoundedCornerShape(50)).clickable(onClick = onRemoveAll).padding(horizontal = Gap.s, vertical = Gap.s)
             )
+        }
+    }
+}
+
+/** Card bills paid in the period: each payment, and a note on why they're not in the total. */
+@Composable
+private fun CardBillsCard(bills: List<ExpenseEntity>, currency: String, periodLabel: String) {
+    val c = LocalFlow.current
+    GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(Gap.l)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Flow.Indigo.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.CreditCard, null, tint = Flow.Indigo, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(Gap.m))
+            Column(Modifier.weight(1f)) {
+                Text("card bills paid $periodLabel", style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text("not in your spend: the purchases on the card already are", fontSize = Ts.meta, color = c.muted)
+            }
+            Text(money(currency, bills.sumOf { it.amount }), fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
+        }
+        val fmt = SimpleDateFormat("d MMM", Locale.ENGLISH)
+        bills.take(6).forEach { b ->
+            Row(Modifier.fillMaxWidth().padding(top = Gap.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    b.merchant.replace("Credit card bill", "card").replace(" XX", " XX").trim().let { if (it == "card") "credit card" else it } +
+                        " · " + fmt.format(Date(b.timestamp)).lowercase(),
+                    fontSize = Ts.body, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(money(b.currency.ifBlank { currency }, b.amount), fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text)
+            }
         }
     }
 }
