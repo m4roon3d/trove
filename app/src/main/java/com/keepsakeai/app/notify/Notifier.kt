@@ -20,6 +20,7 @@ object Notifier {
     const val REMINDERS = "reminders"
     const val REVIEW = "review"
     const val WEATHER = "weather"
+    const val WEATHER_DAILY = "weather_daily"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -32,6 +33,9 @@ object Notifier {
         })
         nm.createNotificationChannel(NotificationChannel(REVIEW, "Weekly review", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Your Sunday summary"
+        })
+        nm.createNotificationChannel(NotificationChannel(WEATHER_DAILY, "Morning weather", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A short note each morning on the day's weather"
         })
         nm.createNotificationChannel(NotificationChannel(WEATHER, "Weather alerts", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Rain soon, storms, heavy rain, heat and official IMD / disaster-authority warnings for where you are"
