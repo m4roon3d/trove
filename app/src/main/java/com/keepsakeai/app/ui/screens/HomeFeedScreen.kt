@@ -306,6 +306,9 @@ fun HomeFeedScreen(
                 WeatherDashboard(viewModel)
             }
 
+            // Parcels arriving today or tomorrow (from shop and courier SMS).
+            item(key = "deliveries", span = StaggeredGridItemSpan.FullLine) { DeliveriesCard(viewModel) }
+
             // Quick capture composer
             item(span = StaggeredGridItemSpan.FullLine) {
                 GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(start = Gap.s, end = Gap.m, top = Gap.s, bottom = Gap.m)) {

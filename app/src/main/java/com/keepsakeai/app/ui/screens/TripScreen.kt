@@ -166,6 +166,9 @@ fun TripScreen(viewModel: MindSpaceViewModel, memoryId: Long, onClose: () -> Uni
             }
         }
 
+        // The destination's forecast for the trip's days, and what to pack for it.
+        if (trip.start != null && trip.end != null && !today.isAfter(trip.end)) item { TripWeatherCard(context, trip) }
+
         // What it cost
         val spent = Trips.spends(expenses, trip)
         if (trip.start != null && !today.isBefore(trip.start)) item {
@@ -282,3 +285,39 @@ fun TripHomeCard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+
+@Composable
+private fun TripWeatherCard(context: android.content.Context, trip: Trips.Trip) {
+    val c = LocalFlow.current
+    val start = trip.start ?: return
+    val end = trip.end ?: return
+    var w by remember(trip.memoryId) { mutableStateOf<com.keepsakeai.app.weather.Weather?>(null) }
+    LaunchedEffect(trip.memoryId) { w = com.keepsakeai.app.weather.WeatherRepo.forecastFor(context, trip.destination) }
+    val daysToGo = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), start)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Weather in ${trip.destination}", fontSize = Ts.title, fontWeight = FontWeight.Bold, color = c.text)
+        val days = w?.let { com.keepsakeai.app.weather.TripWeather.tripDays(it, start, end) }.orEmpty()
+        if (days.isEmpty()) {
+            Text(
+                if (daysToGo > 15) "The forecast appears about two weeks before you go." else "Fetching the forecast…",
+                fontSize = Ts.meta, color = c.muted, modifier = Modifier.padding(top = Gap.xs)
+            )
+        } else {
+            Row(Modifier.padding(top = Gap.s)) {
+                days.take(7).forEach { d ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(d.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH)).lowercase(), fontSize = Ts.caption, color = c.muted)
+                        Text(com.keepsakeai.app.widget.WidgetLook.emoji(d.code, true), fontSize = Ts.title)
+                        Text("${kotlin.math.round(d.max).toInt()}° ${kotlin.math.round(d.min).toInt()}°", fontSize = Ts.caption, fontWeight = FontWeight.SemiBold, color = c.text)
+                        Text(d.rainChance?.takeIf { it >= 20 }?.let { "$it%" } ?: " ", fontSize = Ts.caption, color = Flow.Sky)
+                    }
+                }
+            }
+            val pack = com.keepsakeai.app.weather.TripWeather.packing(days)
+            if (pack.isNotEmpty()) {
+                Text("pack", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.muted, modifier = Modifier.padding(top = Gap.m))
+                pack.forEach { Text("• $it", fontSize = Ts.body, color = c.text, modifier = Modifier.padding(top = 2.dp)) }
+            }
+        }
+    }
+}

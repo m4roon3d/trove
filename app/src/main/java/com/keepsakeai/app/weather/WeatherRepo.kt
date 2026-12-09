@@ -68,6 +68,32 @@ object WeatherRepo {
         cached(c)
     }
 
+    // ── Somewhere else (a trip) ────────────────────────────────────
+
+    /** The forecast for a place by name (a trip's destination), fetched at most every 3 hours per place. */
+    suspend fun forecastFor(c: Context, place: String): Weather? = withContext(Dispatchers.IO) {
+        val key = "trip_" + place.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "_")
+        val p = prefs(c)
+        val at = p.getLong("${key}_at", 0L)
+        val saved = p.getString(key, null)
+        if (saved != null && System.currentTimeMillis() - at < 3 * 3_600_000L) {
+            return@withContext runCatching { WeatherMath.parse(saved, null, place, at, "ecmwf_ifs", maxDays = 16) }.getOrNull()
+        }
+        @Suppress("DEPRECATION")
+        val ll = runCatching {
+            android.location.Geocoder(c, Locale.ENGLISH).getFromLocationName(place, 1)?.firstOrNull()?.let { it.latitude to it.longitude }
+        }.getOrNull() ?: return@withContext saved?.let { runCatching { WeatherMath.parse(it, null, place, at, "ecmwf_ifs", maxDays = 16) }.getOrNull() }
+        val url = String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f", ll.first, ll.second) +
+            "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m" +
+            "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,wind_gusts_10m" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset,wind_speed_10m_max" +
+            "&timezone=auto&forecast_days=16"
+        val body = (get("$url&models=ecmwf_ifs")?.takeIf { usable(it) } ?: get(url)?.takeIf { usable(it) })
+            ?: return@withContext saved?.let { runCatching { WeatherMath.parse(it, null, place, at, "ecmwf_ifs", maxDays = 16) }.getOrNull() }
+        p.edit().putString(key, body).putLong("${key}_at", System.currentTimeMillis()).apply()
+        runCatching { WeatherMath.parse(body, null, place, System.currentTimeMillis(), "ecmwf_ifs", maxDays = 16) }.getOrNull()
+    }
+
     // ── Alerts ─────────────────────────────────────────────────────
 
     fun alertsOn(c: Context) = prefs(c).getBoolean("alerts_on", true)

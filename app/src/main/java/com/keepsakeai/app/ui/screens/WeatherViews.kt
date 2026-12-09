@@ -299,3 +299,32 @@ private fun aqiColor(aqi: Int) = when {
     aqi <= 400 -> Color(0xFFFF3B30)
     else -> Color(0xFF8E1B1B)
 }
+
+/** "Arriving": parcels out for delivery or due today/tomorrow, and ones delivered today. Nothing shows when there are none. */
+@Composable
+fun DeliveriesCard(viewModel: MindSpaceViewModel) {
+    val c = LocalFlow.current
+    val list by viewModel.deliveries.collectAsState()
+    if (list.isEmpty()) return
+    val today = java.time.LocalDate.now()
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("📦 arriving", fontSize = Ts.body, fontWeight = FontWeight.SemiBold, color = c.text)
+        list.take(4).forEach { d ->
+            val status = when (d.stage) {
+                com.keepsakeai.app.capture.Deliveries.Stage.DELIVERED -> "delivered"
+                com.keepsakeai.app.capture.Deliveries.Stage.OUT_FOR_DELIVERY -> "out for delivery"
+                else -> if (d.eta == today) "today" else "tomorrow"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Gap.xs)) {
+                Text(
+                    d.shop + (d.item?.let { " · $it" } ?: ""), fontSize = Ts.meta, color = c.text, modifier = Modifier.weight(1f), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    status, fontSize = Ts.caption, fontWeight = FontWeight.SemiBold,
+                    color = if (d.stage == com.keepsakeai.app.capture.Deliveries.Stage.DELIVERED) Flow.Emerald else Flow.Indigo
+                )
+            }
+        }
+    }
+}

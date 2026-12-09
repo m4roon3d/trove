@@ -21,6 +21,10 @@ object UpiSmsInboxScanner {
         val deposits: List<Pair<com.keepsakeai.app.finance.InvestmentMatcher.Deposit, Long>> = emptyList(),
         /** Card bills paid: the card company's "payment received" messages (raw text kept for de-duplication). */
         val cardPayments: List<CardPaymentSeen> = emptyList(),
+        /** Credit card statements: amount and date due. */
+        val statements: List<Pair<com.keepsakeai.app.finance.CardStatement.Statement, Long>> = emptyList(),
+        /** Parcel updates from shops and couriers. */
+        val deliveries: List<Deliveries.Update> = emptyList(),
     )
 
     data class CardPaymentSeen(val payment: UpiMessageParser.CardPayment, val at: Long, val raw: String)
@@ -36,6 +40,9 @@ object UpiSmsInboxScanner {
         val accounts = mutableListOf<String>()
         val deposits = mutableListOf<Pair<com.keepsakeai.app.finance.InvestmentMatcher.Deposit, Long>>()
         val cardPayments = mutableListOf<CardPaymentSeen>()
+        val statements = mutableListOf<Pair<com.keepsakeai.app.finance.CardStatement.Statement, Long>>()
+        val deliveries = mutableListOf<Deliveries.Update>()
+        val today = java.time.LocalDate.now()
         val projection = arrayOf(
             Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY,
@@ -60,6 +67,10 @@ object UpiSmsInboxScanner {
                     val ts = if (dateIdx >= 0) cursor.getLong(dateIdx) else System.currentTimeMillis()
                     // Banks and UPI apps send from short codes (e.g. AX-ICICIT); skip personal numbers.
                     if (Regex("""^\+?[0-9 ()-]{7,}$""").matches(sender.trim())) continue
+                    val stmt = com.keepsakeai.app.finance.CardStatement.parse(body, today)
+                    if (stmt != null) { statements.add(stmt to ts); continue }
+                    val parcel = Deliveries.parse(sender, body, ts)
+                    if (parcel != null) { deliveries.add(parcel); continue }
                     val deposit = com.keepsakeai.app.finance.InvestmentMatcher.parseDeposit(body, sender)
                     if (deposit != null) { deposits.add(deposit to ts); continue }
                     val cardPaid = UpiMessageParser.cardPaymentReceived(sender, body)
@@ -91,7 +102,7 @@ object UpiSmsInboxScanner {
                 }
             }
         }
-        return InboxScan(dedupe(results), credits, accounts, deposits, cardPayments)
+        return InboxScan(dedupe(results), credits, accounts, deposits, cardPayments, statements, deliveries)
     }
 
     /**
