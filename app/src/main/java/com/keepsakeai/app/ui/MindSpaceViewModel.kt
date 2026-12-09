@@ -1439,6 +1439,15 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    val weatherSummaryOn = MutableStateFlow(com.keepsakeai.app.worker.WeatherSummaryWorker.enabled(app))
+    val weatherSummaryHour = MutableStateFlow(com.keepsakeai.app.worker.WeatherSummaryWorker.hour(app))
+
+    fun setWeatherSummary(on: Boolean, hour: Int = weatherSummaryHour.value) {
+        com.keepsakeai.app.worker.WeatherSummaryWorker.set(app, on, hour)
+        weatherSummaryOn.value = on
+        weatherSummaryHour.value = hour
+    }
+
     fun setWeatherAlerts(on: Boolean) {
         com.keepsakeai.app.weather.WeatherRepo.setAlertsOn(app, on)
         weatherAlertsOn.value = on

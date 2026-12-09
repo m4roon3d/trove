@@ -204,6 +204,17 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
                 Text("rain & severe weather alerts", fontSize = Ts.meta, color = c.text, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = alertsOn, onCheckedChange = { viewModel.setWeatherAlerts(it) })
             }
+            val summaryOn by viewModel.weatherSummaryOn.collectAsState()
+            val summaryHour by viewModel.weatherSummaryHour.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("morning weather note", fontSize = Ts.meta, color = c.text, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = summaryOn, onCheckedChange = { viewModel.setWeatherSummary(it) })
+            }
+            if (summaryOn) Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
+                listOf(6, 7, 8, 9).forEach { h ->
+                    com.keepsakeai.app.ui.components.Pill("$h am", summaryHour == h, { viewModel.setWeatherSummary(true, h) })
+                }
+            }
             Text(
                 "forecast: ECMWF via Open-Meteo · air: Copernicus CAMS (India AQI) · official alerts: NDMA Sachet",
                 fontSize = Ts.caption, color = c.muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = Gap.xs)
