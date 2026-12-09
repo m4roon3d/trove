@@ -260,7 +260,8 @@ class MainActivity : FragmentActivity() {
                         selectedTab = selectedTab,
                         position = { pager.currentPage + pager.currentPageOffsetFraction },
                         pendingUpi = viewModel.pendingUpi.collectAsState().value.size,
-                        onSelect = { selectedTab = it },
+                        // Tapping Home while already on it goes back to the home feed from any section.
+                        onSelect = { if (it == TAB_HOME && selectedTab == TAB_HOME) viewModel.hubRequest.value = "KEEPSAKES"; selectedTab = it },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()

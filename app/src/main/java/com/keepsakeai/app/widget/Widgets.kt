@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
@@ -50,10 +51,8 @@ import androidx.glance.unit.ColorProvider
 import com.keepsakeai.app.MindSpaceApp
 import com.keepsakeai.app.R
 import com.keepsakeai.app.calendar.CalendarReader
-import com.keepsakeai.app.data.preferences.EntityStore
 import com.keepsakeai.app.data.preferences.ReminderStore
 import com.keepsakeai.app.data.preferences.TodoStore
-import com.keepsakeai.app.ui.brief.buildBrief
 import com.keepsakeai.app.ui.spend.DAY
 import com.keepsakeai.app.ui.spend.startOfDay
 import com.keepsakeai.app.ui.theme.Palette
@@ -67,20 +66,29 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** What the widget shows, read once per update. */
+/** What the widget shows, read on each refresh. */
 private data class Snapshot(
     val weather: Weather?,
-    val next: String?,
-    val nextSub: String?,
-    val more: List<String>,
+    val cards: List<GlanceBrain.Card>,
     val spentToday: Double,
     val spentMonth: Double,
     val currency: String,
 )
 
+/** Reads everything the widget needs and asks the brain what matters now; schedules the next redraw. */
+private suspend fun loadSnapshot(context: Context): Snapshot {
+    val app = context.applicationContext as MindSpaceApp
+    val weather = WeatherRepo.cached(app)
+    return runCatching {
+        val input = GlanceSources.input(app, weather)
+        runCatching { GlanceRefresh.at(app, GlanceBrain.nextChange(input)) }
+        Snapshot(weather, GlanceBrain.cards(input), input.spentToday, input.spentMonth, input.currency)
+    }.getOrDefault(Snapshot(weather, emptyList(), 0.0, 0.0, "INR"))
+}
+
 /**
- * The one trove widget: weather where you are, what's next, and today's spend, on your theme's colours.
- * How see-through it is: set when it's placed (or by long-press → reconfigure), or by tapping ◐ on the widget.
+ * The one trove widget, a take on Pixel's At a Glance: weather where you are, then whatever matters most right now
+ * (a meeting about to start, a storm, an order on its way, a bill due), on your theme's colours.
  */
 class TroveWidget : GlanceAppWidget() {
     override val stateDefinition = androidx.glance.state.PreferencesGlanceStateDefinition
@@ -91,31 +99,23 @@ class TroveWidget : GlanceAppWidget() {
         ThemeStore.load(context)
         val wid = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(-1)
         val palette = ThemeStore.palette
-        val app = context.applicationContext as MindSpaceApp
-        val now = System.currentTimeMillis()
-        val start = startOfDay(now)
-        val snap = runCatching {
-            val events = runCatching { CalendarReader.events(app, start, start + DAY) }.getOrDefault(emptyList())
-            val lines = buildBrief(
-                ReminderStore(app).all(), TodoStore(app).all(), app.database.dao().getRecentMemories(200),
-                emptyList(), 0, emptyMap(), emptySet(), now, events = events, entities = EntityStore(app).all()
-            ).today
-            val all = app.database.dao().observeAllExpenses().first().filter { it.type == com.keepsakeai.app.data.local.TxnType.EXPENSE }
-            val monthStart = startOfDay(Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis)
-            Snapshot(
-                weather = WeatherRepo.cached(app),
-                next = lines.firstOrNull()?.text, nextSub = lines.firstOrNull()?.sub,
-                more = lines.drop(1).take(2).map { it.text },
-                spentToday = all.filter { it.timestamp >= start }.sumOf { it.amount },
-                spentMonth = all.filter { it.timestamp >= monthStart }.sumOf { it.amount },
-                currency = app.apiKeyStore.defaultCurrency.ifBlank { "INR" },
-            )
-        }.getOrDefault(Snapshot(WeatherRepo.cached(app), null, null, emptyList(), 0.0, 0.0, "INR"))
+        val first = loadSnapshot(context)
+        val firstVersion = runCatching {
+            androidx.glance.appwidget.state.getAppWidgetState(context, androidx.glance.state.PreferencesGlanceStateDefinition, id)[DATA_VERSION]
+        }.getOrNull() ?: 0L
         provideContent {
             // The look is read while drawing, keyed to a version bumped on each save, so changes show at once.
             val version = androidx.glance.currentState(STYLE_VERSION) ?: 0L
             val style = androidx.compose.runtime.remember(version) { WidgetStyleStore.get(context, wid) }
-            TroveContent(context, wid, style, palette, snap)
+            // Fresh data on every refresh, even while the widget is already being drawn.
+            val dataVersion = androidx.glance.currentState(DATA_VERSION) ?: 0L
+            val snap by androidx.compose.runtime.produceState(first, dataVersion) {
+                if (dataVersion != firstVersion) value = loadSnapshot(context)
+            }
+            val hidden = androidx.glance.currentState(HIDDEN) ?: emptySet()
+            val cycleAt = androidx.glance.currentState(CYCLE_AT) ?: 0L
+            val cycle = if (System.currentTimeMillis() - cycleAt < 10 * 60_000L) androidx.glance.currentState(CYCLE) ?: 0 else 0
+            TroveContent(context, wid, style, palette, snap, hidden, cycle)
         }
     }
 }
@@ -126,6 +126,10 @@ class MindSpaceWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 val STYLE_VERSION = androidx.datastore.preferences.core.longPreferencesKey("style_version")
+val DATA_VERSION = androidx.datastore.preferences.core.longPreferencesKey("data_version")
+val HIDDEN = androidx.datastore.preferences.core.stringSetPreferencesKey("hidden_cards")
+val CYCLE = androidx.datastore.preferences.core.intPreferencesKey("cycle")
+val CYCLE_AT = androidx.datastore.preferences.core.longPreferencesKey("cycle_at")
 
 /** Redraws one placed widget with its saved look right away. */
 suspend fun applyWidgetStyle(context: Context, appWidgetId: Int) {
@@ -173,7 +177,7 @@ private fun backdrop(p: Palette, style: WidgetStyle, wDp: Float, hDp: Float): Bi
 }
 
 @Composable
-private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Palette, s: Snapshot) {
+private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Palette, s: Snapshot, hidden: Set<String>, cycle: Int) {
     val size = LocalSize.current
     val wide = size.width >= 250.dp
     val tall = size.height >= 210.dp
@@ -234,12 +238,31 @@ private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Pale
 
             Spacer(GlanceModifier.height(if (tall) 12.dp else 8.dp))
 
-            // Next up.
+            // At a glance: what matters most right now.
             if (style.shows(WidgetStyle.SHOW_NEXT)) {
-                Text("next up", style = ts(soft, 10, FontWeight.Medium))
-                Text(s.next ?: "Nothing planned. A clear day.", style = ts(text, 14, FontWeight.Bold), maxLines = if (tall) 2 else 1)
-                if (wide && s.nextSub != null) Text(s.nextSub, style = ts(soft, 11), maxLines = 1)
-                if (tall) s.more.forEach { m -> Text("· $m", style = ts(soft, 12), maxLines = 1) }
+                val cards = s.cards.filter { it.key !in hidden }
+                val room = if (tall) 3 else 1
+                if (cards.isEmpty()) {
+                    Text("All clear", style = ts(text, 14, FontWeight.Bold))
+                    Text("Nothing needs you right now.", style = ts(soft, 11), maxLines = 1)
+                } else {
+                    val start = cycle.mod(cards.size)
+                    val shown = (cards.drop(start) + cards.take(start)).take(room)
+                    shown.forEachIndexed { n, c ->
+                        if (n > 0) Spacer(GlanceModifier.height(6.dp))
+                        CardRow(context, c, primary = n == 0, wide = wide, tall = tall, text = text, soft = soft, chip = chip, ts = ::ts)
+                    }
+                    if (cards.size > room) {
+                        Spacer(GlanceModifier.height(4.dp))
+                        Row(GlanceModifier.fillMaxWidth()) {
+                            Spacer(GlanceModifier.defaultWeight())
+                            Box(
+                                GlanceModifier.cornerRadius(10.dp).background(ColorProvider(chip)).clickable(actionRunCallback<CycleCards>())
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) { Text("${start + 1}/${cards.size}  ›", style = ts(soft, 10, FontWeight.Medium)) }
+                        }
+                    }
+                }
             }
 
             Spacer(GlanceModifier.defaultWeight())
@@ -289,4 +312,120 @@ private fun RowScope.Capture(bg: Color, fg: Color, icon: Int, label: String, tab
         GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(14.dp).background(ColorProvider(bg)).clickable(openApp(tab)),
         contentAlignment = Alignment.Center
     ) { Image(ImageProvider(icon), label, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(ColorProvider(fg))) }
+}
+
+/** One card: icon, what it is, a line of detail, its button, and "not now" on the top one. */
+@Composable
+private fun CardRow(
+    context: Context, c: GlanceBrain.Card, primary: Boolean, wide: Boolean, tall: Boolean,
+    text: Color, soft: Color, chip: Color, ts: (Color, Int, FontWeight) -> androidx.glance.text.TextStyle,
+) {
+    Row(GlanceModifier.fillMaxWidth().clickable(glanceAction(context, c.open ?: GlanceBrain.Act.Tab("home"), c)), verticalAlignment = Alignment.CenterVertically) {
+        Text(c.icon, style = ts(text, if (primary) 18 else 14, FontWeight.Normal))
+        Spacer(GlanceModifier.width(8.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            Text(c.title, style = ts(text, if (primary) 14 else 12, if (primary) FontWeight.Bold else FontWeight.Medium), maxLines = if (primary && tall) 2 else 1)
+            if (c.sub != null && (primary || wide)) Text(c.sub, style = ts(soft, 11, FontWeight.Normal), maxLines = 1)
+        }
+        if (wide && c.act != null) {
+            Spacer(GlanceModifier.width(6.dp))
+            Box(
+                GlanceModifier.cornerRadius(12.dp).background(ColorProvider(chip)).clickable(glanceAction(context, c.act, c))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) { Text(c.act.label, style = ts(text, 11, FontWeight.Bold)) }
+        }
+        if (primary && wide && c.kind != GlanceBrain.Kind.ALERT) {
+            Spacer(GlanceModifier.width(4.dp))
+            Box(
+                GlanceModifier.size(24.dp).cornerRadius(12.dp).clickable(
+                    actionRunCallback<NotNow>(androidx.glance.action.actionParametersOf(CardKeyParam to c.key, KindParam to c.kind.name))
+                ),
+                contentAlignment = Alignment.Center
+            ) { Text("✕", style = ts(soft, 11, FontWeight.Medium)) }
+        }
+    }
+}
+
+private fun newTask(i: android.content.Intent) = i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+private fun glanceAction(context: Context, a: GlanceBrain.Act, c: GlanceBrain.Card): androidx.glance.action.Action = when (a) {
+    is GlanceBrain.Act.Link -> androidx.glance.appwidget.action.actionStartActivity(newTask(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.url))))
+    is GlanceBrain.Act.Directions -> androidx.glance.appwidget.action.actionStartActivity(
+        newTask(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.keepsakeai.app.maps.Directions.url(a.place))))
+    )
+    is GlanceBrain.Act.Event -> androidx.glance.appwidget.action.actionStartActivity(newTask(CalendarReader.openIntent(a.id)))
+    is GlanceBrain.Act.Tick -> actionRunCallback<TickTodo>(androidx.glance.action.actionParametersOf(IdParam to a.todoId, CardKeyParam to c.key))
+    is GlanceBrain.Act.Dismiss -> actionRunCallback<DismissReminder>(androidx.glance.action.actionParametersOf(IdParam to a.reminderId, CardKeyParam to c.key))
+    is GlanceBrain.Act.App -> context.packageManager.getLaunchIntentForPackage(a.pkg)?.let { androidx.glance.appwidget.action.actionStartActivity(newTask(it)) } ?: openApp("home")
+    is GlanceBrain.Act.Tab -> openApp(a.tab)
+    is GlanceBrain.Act.Memory -> androidx.glance.appwidget.action.actionStartActivity(
+        android.content.Intent(context, com.keepsakeai.app.MainActivity::class.java)
+            .putExtra(com.keepsakeai.app.MainActivity.EXTRA_OPEN_MEMORY, a.id)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    )
+}
+
+val IdParam = ActionParameters.Key<Long>("id")
+val CardKeyParam = ActionParameters.Key<String>("card")
+val KindParam = ActionParameters.Key<String>("kind")
+
+/** Hides a card on this widget straight away; the next refresh leaves it out for good. */
+private suspend fun hideCard(context: Context, id: GlanceId, key: String?) {
+    if (key == null) return
+    androidx.glance.appwidget.state.updateAppWidgetState(context, androidx.glance.state.PreferencesGlanceStateDefinition, id) {
+        it.toMutablePreferences().apply { this[HIDDEN] = (this[HIDDEN] ?: emptySet()) + key }
+    }
+    TroveWidget().update(context, id)
+}
+
+/** "done" on a to-do card: ticks it off and quiets its reminder. */
+class TickTodo : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[IdParam] ?: return
+        val todos = TodoStore(context)
+        if (todos.all().firstOrNull { it.id == id }?.done == false) todos.toggle(id)
+        runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(context, id) }
+        ReminderStore(context).let { r -> if (r.all().any { it.id == id }) r.update(id) { it.copy(status = "dismissed", notifyAt = 0L) } }
+        hideCard(context, glanceId, parameters[CardKeyParam])
+    }
+}
+
+/** "paid" or "done" on a reminder card: dismisses it, and ticks off a matching to-do. */
+class DismissReminder : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[IdParam] ?: return
+        val store = ReminderStore(context)
+        val r = store.all().firstOrNull { it.id == id }
+        runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(context, id) }
+        store.update(id) { it.copy(status = "dismissed", notifyAt = 0L) }
+        if (r != null) {
+            val todos = TodoStore(context)
+            todos.all().filter { !it.done && (it.id == id || GlanceSources.sameThing(it.text, r.title)) }.forEach { todos.toggle(it.id) }
+        }
+        hideCard(context, glanceId, parameters[CardKeyParam])
+    }
+}
+
+/** "✕" on the top card: hides it for a few hours, and shows that kind of card a little lower for a while. */
+class NotNow : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val key = parameters[CardKeyParam] ?: return
+        val kind = runCatching { GlanceBrain.Kind.valueOf(parameters[KindParam] ?: "") }.getOrNull() ?: GlanceBrain.Kind.MOMENT
+        GlanceMemory.notNow(context, key, kind)
+        hideCard(context, glanceId, key)
+    }
+}
+
+/** "1/4 ›": shows the next card. */
+class CycleCards : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        androidx.glance.appwidget.state.updateAppWidgetState(context, androidx.glance.state.PreferencesGlanceStateDefinition, glanceId) {
+            it.toMutablePreferences().apply {
+                val fresh = System.currentTimeMillis() - (this[CYCLE_AT] ?: 0L) < 10 * 60_000L
+                this[CYCLE] = (if (fresh) this[CYCLE] ?: 0 else 0) + 1
+                this[CYCLE_AT] = System.currentTimeMillis()
+            }
+        }
+        TroveWidget().update(context, glanceId)
+    }
 }

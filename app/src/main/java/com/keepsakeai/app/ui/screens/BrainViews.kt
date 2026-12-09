@@ -445,24 +445,56 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
 @Composable
 fun HubPills(current: HubView, todoCount: Int, peopleCount: Int, factCount: Int, expiryCount: Int = 0, reviewCount: Int = 0, onPick: (HubView) -> Unit) {
     val c = LocalFlow.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
-        items(HubView.entries.toList()) { v ->
-            val sel = v == current
-            val bg by animateColorAsState(if (sel) c.chipSelected else c.glass, label = "pillBg")
-            val fg by animateColorAsState(if (sel) c.onChipSelected else c.muted, label = "pillFg")
-            val count = when (v) { HubView.TODOS -> todoCount; HubView.PEOPLE -> peopleCount; HubView.FACTS -> factCount; HubView.EXPIRIES -> expiryCount; HubView.REVIEW -> reviewCount; else -> 0 }
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) Color.Transparent else c.glassBorder, RoundedCornerShape(50))
-                    .clickable { onPick(v) }.padding(horizontal = Gap.l, vertical = Gap.s),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(v.label, fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = fg)
-                if (count > 0) {
-                    Spacer(Modifier.width(Gap.s))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.onChipSelected.copy(alpha = 0.15f) else Flow.Indigo.copy(alpha = 0.14f))
-                            .padding(horizontal = Gap.s, vertical = 1.dp)
-                    ) { Text("$count", fontSize = Ts.caption, fontWeight = FontWeight.ExtraBold, color = if (sel) c.onChipSelected else Flow.Indigo) }
+    val home = current == HubView.KEEPSAKES
+    // Away from home, "home" becomes a back chip pinned on the left, so the way back is always in sight.
+    val pills = HubView.entries.filter { home || it != HubView.KEEPSAKES }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(current) {
+        runCatching { state.animateScrollToItem((pills.indexOf(current) - 1).coerceAtLeast(0)) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !home,
+            enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.fadeOut(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Flow.Indigo.copy(alpha = 0.16f))
+                        .border(1.dp, Flow.Indigo.copy(alpha = 0.35f), RoundedCornerShape(50))
+                        .clickable { onPick(HubView.KEEPSAKES) }.padding(start = Gap.m, end = Gap.l, top = Gap.s, bottom = Gap.s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Rounded.ArrowBack, contentDescription = "Back to home",
+                        tint = c.text, modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(Gap.xs))
+                    Text("home", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text)
+                }
+                Spacer(Modifier.width(Gap.s))
+            }
+        }
+        LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(Gap.s), modifier = Modifier.weight(1f)) {
+            items(pills) { v ->
+                val sel = v == current
+                val bg by animateColorAsState(if (sel) c.chipSelected else c.glass, label = "pillBg")
+                val fg by animateColorAsState(if (sel) c.onChipSelected else c.muted, label = "pillFg")
+                val count = when (v) { HubView.TODOS -> todoCount; HubView.PEOPLE -> peopleCount; HubView.FACTS -> factCount; HubView.EXPIRIES -> expiryCount; HubView.REVIEW -> reviewCount; else -> 0 }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) Color.Transparent else c.glassBorder, RoundedCornerShape(50))
+                        // Tapping the open section again goes back home too.
+                        .clickable { onPick(if (sel) HubView.KEEPSAKES else v) }.padding(horizontal = Gap.l, vertical = Gap.s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(v.label, fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = fg)
+                    if (count > 0) {
+                        Spacer(Modifier.width(Gap.s))
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.onChipSelected.copy(alpha = 0.15f) else Flow.Indigo.copy(alpha = 0.14f))
+                                .padding(horizontal = Gap.s, vertical = 1.dp)
+                        ) { Text("$count", fontSize = Ts.caption, fontWeight = FontWeight.ExtraBold, color = if (sel) c.onChipSelected else Flow.Indigo) }
+                    }
                 }
             }
         }

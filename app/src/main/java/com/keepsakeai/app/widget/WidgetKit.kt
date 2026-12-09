@@ -74,6 +74,14 @@ fun daysLabel(days: Int): String = when {
 object TroveWidgets {
     /** Refresh every trove widget on the home screen. */
     suspend fun updateAll(context: Context) {
-        runCatching { TroveWidget().updateAll(context) }
+        runCatching {
+            GlanceAppWidgetManager(context).getGlanceIds(TroveWidget::class.java).forEach { id ->
+                // A new data version makes a widget that's already drawing load fresh data, not just redraw.
+                androidx.glance.appwidget.state.updateAppWidgetState(context, androidx.glance.state.PreferencesGlanceStateDefinition, id) {
+                    it.toMutablePreferences().apply { this[DATA_VERSION] = System.currentTimeMillis(); remove(HIDDEN) }
+                }
+                TroveWidget().update(context, id)
+            }
+        }
     }
 }

@@ -132,6 +132,7 @@ fun bucketOf(t: Todo, now: Long, startOfToday: Long): TodoBucket {
 }
 
 class TodoStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.applicationContext.getSharedPreferences("todos", Context.MODE_PRIVATE)
 
     fun all(): List<Todo> = runCatching {
@@ -157,6 +158,7 @@ class TodoStore(context: Context) {
             )
         }
         prefs.edit().putString("items", arr.toString()).apply()
+        com.keepsakeai.app.widget.GlanceRefresh.soon(appContext)
     }
 
     fun add(text: String, due: Long? = null, memoryId: Long? = null): Todo? {

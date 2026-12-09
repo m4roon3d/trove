@@ -138,6 +138,10 @@ fun HomeFeedScreen(
     androidx.compose.runtime.LaunchedEffect(hubReq) {
         hubReq?.let { r -> HubView.entries.firstOrNull { it.name == r }?.let { hubView = it }; viewModel.hubRequest.value = null }
     }
+    // Back from a section (on phone, to-dos…) returns to home instead of leaving the app; back while searching clears it.
+    androidx.activity.compose.BackHandler(enabled = hubView != HubView.KEEPSAKES || searchQuery.isNotBlank()) {
+        if (searchQuery.isNotBlank()) viewModel.runSemanticSearch("") else hubView = HubView.KEEPSAKES
+    }
     val facts by viewModel.facts.collectAsState()
     val reminders by viewModel.reminders.collectAsState()
     val expiryScanning by viewModel.expiryScanning.collectAsState()

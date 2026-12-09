@@ -147,7 +147,7 @@ private fun ConfigScreen(initial: WidgetStyle, onSave: (WidgetStyle) -> Unit, on
             }
             Section("show") {
                 listOf(
-                    WidgetStyle.SHOW_WEATHER to "weather", WidgetStyle.SHOW_NEXT to "next up", WidgetStyle.SHOW_SPEND to "today's spend",
+                    WidgetStyle.SHOW_WEATHER to "weather", WidgetStyle.SHOW_NEXT to "at a glance cards", WidgetStyle.SHOW_SPEND to "today's spend",
                     WidgetStyle.SHOW_DAYS to "next 5 days (tall widget)", WidgetStyle.SHOW_CAPTURE to "quick capture (tall widget)",
                 ).forEach { (bit, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,8 +190,8 @@ private fun Preview(style: WidgetStyle) {
         }
         if (style.shows(WidgetStyle.SHOW_NEXT)) {
             Spacer(Modifier.height(Gap.s))
-            Text("next up", color = inkSoft, fontSize = Ts.caption * k)
-            Text("Team sync · 11:00 am", color = ink, fontSize = Ts.body * k, fontWeight = FontWeight.SemiBold)
+            Text("📹  Team sync", color = ink, fontSize = Ts.body * k, fontWeight = FontWeight.SemiBold)
+            Text("in 12 min · 11 am", color = inkSoft, fontSize = Ts.caption * k)
         }
         if (style.shows(WidgetStyle.SHOW_SPEND)) {
             Spacer(Modifier.height(Gap.s))
