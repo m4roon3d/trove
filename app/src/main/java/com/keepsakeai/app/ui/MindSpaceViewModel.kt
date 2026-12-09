@@ -1463,6 +1463,9 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val atRisk: List<com.keepsakeai.app.phone.PhoneCare.AtRisk> = emptyList(),
         val tidy: List<com.keepsakeai.app.phone.PhoneCare.TidyGroup> = emptyList(),
         val bin: List<com.keepsakeai.app.phone.PhoneScanner.BinItem> = emptyList(),
+        val storage: List<com.keepsakeai.app.phone.PhoneCare.Slice> = emptyList(),
+        val expiring: List<com.keepsakeai.app.phone.PhoneCare.Expiring> = emptyList(),
+        val onThisDay: List<Pair<Int, List<com.keepsakeai.app.phone.PhoneFile>>> = emptyList(),
         val loaded: Boolean = false,
     )
 
@@ -1492,6 +1495,9 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                     atRisk = com.keepsakeai.app.phone.PhoneCare.atRisk(files),
                     tidy = com.keepsakeai.app.phone.PhoneCare.tidy(files, now),
                     bin = bin,
+                    storage = com.keepsakeai.app.phone.PhoneCare.storage(files),
+                    expiring = com.keepsakeai.app.phone.PhoneCare.expiring(files, now),
+                    onThisDay = com.keepsakeai.app.phone.PhoneAlbums.onThisDay(files, java.time.LocalDate.now()),
                     loaded = true,
                 )
             }
@@ -1538,6 +1544,29 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             com.keepsakeai.app.phone.PhoneScanner.run(app, budget = 0)
             loadPhone()
         }
+    }
+
+    /** Deletes files read with All files access (only those; the caller has confirmed). */
+    fun deletePhoneFiles(files: List<com.keepsakeai.app.phone.PhoneFile>) {
+        viewModelScope.launch {
+            val gone = withContext(Dispatchers.IO) {
+                files.filter { com.keepsakeai.app.phone.PhoneCare.canDelete(it) }.count { f ->
+                    runCatching { Uri.parse(f.uri).path?.let { java.io.File(it).delete() } == true }.getOrDefault(false)
+                }
+            }
+            statusMessage.value = if (gone > 0) "Deleted $gone file${if (gone > 1) "s" else ""}" else "Couldn't delete those files"
+            refreshPhone()
+        }
+    }
+
+    /** A document's end date found on the phone becomes an expiry in trove (shows in the expiries hub, with its alerts). */
+    fun remindPhoneExpiry(e: com.keepsakeai.app.phone.PhoneCare.Expiring) {
+        val title = "${e.what}: ${e.file.name.substringBeforeLast('.').take(40)} ends"
+        val r = KeepReminder(id = e.endsAt + e.file.uri.hashCode(), title = title, atMillis = e.endsAt,
+            kind = com.keepsakeai.app.expiry.Expiries.KIND, memoryId = 0L, hasTime = false)
+        reminderStore.add(r)
+        reminders.value = reminderStore.all()
+        statusMessage.value = "Added to expiries"
     }
 
     /** Keep a phone photo or video as a trove memory (goes through the usual capture: places, text, AI summary). */

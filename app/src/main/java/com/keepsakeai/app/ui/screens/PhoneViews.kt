@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -242,7 +243,7 @@ private fun PhoneBody(viewModel: MindSpaceViewModel) {
             PhoneTab.SEARCH -> SearchTab(state.files, query, { query = it }, viewModel)
             PhoneTab.ALBUMS -> AlbumsTab(state.albums, viewModel)
             PhoneTab.LOST -> LostTab(state, viewModel)
-            PhoneTab.TIDY -> TidyTab(state.tidy, viewModel)
+            PhoneTab.TIDY -> { StorageCard(state.storage); TidyTab(state.tidy, viewModel) }
         }
     }
 }
@@ -288,6 +289,12 @@ private fun AlbumsTab(albums: List<PhoneAlbums.Album>, viewModel: MindSpaceViewM
                 Text(album.title, style = MaterialTheme.typography.titleSmall, color = c.text)
                 Text(album.subtitle, fontSize = Ts.meta, color = c.muted)
             }
+        }
+        val best = remember(album.key, album.files) { PhoneAlbums.highlights(album.files) }
+        if (album.files.count { it.kind == "photo" } > best.size && best.isNotEmpty()) {
+            SectionLabel("highlights")
+            ThumbGrid(best)
+            SectionLabel("everything", trailing = "${album.files.size}")
         }
         var shown by remember(album.key) { mutableIntStateOf(60) }
         ThumbGrid(album.files.take(shown))
@@ -356,6 +363,14 @@ private fun LostTab(state: MindSpaceViewModel.PhoneState, viewModel: MindSpaceVi
     }
 
     Spacer(Modifier.size(Gap.s))
+    if (state.expiring.isNotEmpty()) {
+        SectionLabel("documents that expire", trailing = "${state.expiring.size}")
+        Text("End dates found inside your files. Add one to expiries and trove reminds you before it lapses.", fontSize = Ts.meta, color = c.muted)
+        state.expiring.take(15).forEach { e ->
+            FileRow(e.file, "${e.what} · ends ${fmtDate(e.endsAt)}", action = "remind me") { viewModel.remindPhoneExpiry(e) }
+        }
+        Spacer(Modifier.size(Gap.s))
+    }
     SectionLabel("only in WhatsApp", trailing = if (state.atRisk.isEmpty()) null else "${state.atRisk.size}")
     if (state.atRisk.isEmpty()) {
         Text("Tickets, bills, IDs and warranties that only came through a chat app show up here once trove has read them.", fontSize = Ts.meta, color = c.muted)
@@ -396,7 +411,7 @@ private fun TidyTab(groups: List<PhoneCare.TidyGroup>, viewModel: MindSpaceViewM
             }
             if (open == kind.name) {
                 // Everything suggested starts ticked; tap a picture to keep it.
-                var picked by remember(kind, clear) { mutableStateOf(clear.filter { PhoneCare.canBin(it) }.map { it.uri }.toSet()) }
+                var picked by remember(kind, clear) { mutableStateOf(clear.filter { PhoneCare.canBin(it) || PhoneCare.canDelete(it) }.map { it.uri }.toSet()) }
                 Spacer(Modifier.size(Gap.s))
                 if (kind == PhoneCare.TidyKind.BURSTS || kind == PhoneCare.TidyKind.COPIES) {
                     sets.take(15).forEach { s ->
@@ -408,15 +423,31 @@ private fun TidyTab(groups: List<PhoneCare.TidyGroup>, viewModel: MindSpaceViewM
                 } else if (clear.any { it.kind == "photo" || it.kind == "video" }) {
                     ThumbGrid(clear.take(60), ticked = picked) { f -> picked = picked.toggle(f.uri) }
                 } else {
-                    clear.take(30).forEach { f -> FileRow(f, fileSize(f.size)) }
+                    sets.flatMap { it.keep }.take(5).forEach { f -> FileRow(f, fileSize(f.size), action = "keeping") {} }
+                    clear.take(30).forEach { f ->
+                        val on = f.uri in picked
+                        FileRow(f, fileSize(f.size), action = if (PhoneCare.canDelete(f)) (if (on) "✓ clear" else "keep") else null) { picked = picked.toggle(f.uri) }
+                    }
                 }
+                val deletable = clear.filter { it.uri in picked && PhoneCare.canDelete(it) }
+                var confirm by remember { mutableStateOf(false) }
+                if (deletable.isNotEmpty()) GradientButton("delete ${deletable.size} · ${fileSize(deletable.sumOf { it.size })}", onClick = { confirm = true })
+                if (confirm) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text("Delete ${deletable.size} file${if (deletable.size == 1) "" else "s"}?") },
+                    text = { Text("These go for good; they don't go to a bin. Photos and videos aren't touched here.") },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = { confirm = false; viewModel.deletePhoneFiles(deletable) }) { Text("delete") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text("cancel") } },
+                )
+                if (kind == PhoneCare.TidyKind.OLD_APKS && clear.none { PhoneCare.canDelete(it) })
+                    Text("Turn on \"Read Download and Documents\" above so trove can delete these for you.", fontSize = Ts.meta, color = c.muted)
                 val binnable = clear.filter { it.uri in picked && PhoneCare.canBin(it) }
                 Spacer(Modifier.size(Gap.s))
                 if (binnable.isNotEmpty()) GradientButton("move ${binnable.size} to the bin", onClick = {
                     PhoneScanner.binRequest(context, binnable.map { Uri.parse(it.uri) }, toBin = true)
                         ?.let { binLauncher.launch(IntentSenderRequest.Builder(it).build()) }
                 })
-                else if (clear.none { PhoneCare.canBin(it) }) Text("Open these in your files app to remove them.", fontSize = Ts.meta, color = c.muted)
+                else if (clear.none { PhoneCare.canBin(it) || PhoneCare.canDelete(it) }) Text("Open these in your files app to remove them.", fontSize = Ts.meta, color = c.muted)
             }
         }
     }
@@ -573,5 +604,93 @@ fun PhoneHomeCard(viewModel: MindSpaceViewModel, onOpen: () -> Unit, modifier: M
                 recent.forEach { f -> Thumb(f, Modifier.weight(1f), onClick = onOpen) }
             }
         }
+    }
+}
+
+/** Where the space goes, among what trove can see, plus the phone's own free space. */
+@Composable
+private fun StorageCard(slices: List<PhoneCare.Slice>) {
+    val c = LocalFlow.current
+    if (slices.isEmpty()) return
+    val stat = remember { runCatching { android.os.StatFs(android.os.Environment.getDataDirectory().path) }.getOrNull() }
+    val total = slices.sumOf { it.bytes }.coerceAtLeast(1)
+    val colors = listOf(Flow.Indigo, Flow.Sky, Flow.Emerald, Flow.Amber, Flow.Rose, Flow.Purple, c.muted, c.muted)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("storage", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+            stat?.let { Text("${fileSize(it.availableBytes)} free of ${fileSize(it.totalBytes)}", fontSize = Ts.meta, color = c.muted) }
+        }
+        Spacer(Modifier.size(Gap.s))
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50))) {
+            slices.forEachIndexed { i, sl ->
+                val w = (sl.bytes.toFloat() / total).coerceAtLeast(0.01f)
+                Box(Modifier.weight(w).fillMaxSize().background(colors[i.coerceAtMost(colors.lastIndex)]))
+            }
+        }
+        Spacer(Modifier.size(Gap.s))
+        slices.take(7).forEachIndexed { i, sl ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(colors[i.coerceAtMost(colors.lastIndex)]))
+                Spacer(Modifier.width(Gap.s))
+                Text(sl.label, fontSize = Ts.meta, color = c.text, modifier = Modifier.weight(1f))
+                Text("${fileSize(sl.bytes)} · ${"%,d".format(sl.count)}", fontSize = Ts.meta, color = c.muted)
+            }
+        }
+    }
+}
+
+/** Home: photos from this day in earlier years, from the camera roll. */
+@Composable
+fun PhoneOnThisDayCard(viewModel: MindSpaceViewModel) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    val state by viewModel.phone.collectAsState()
+    LaunchedEffect(Unit) {
+        if (!state.loaded && (PhoneScanner.hasMedia(context) || PhoneScanner.hasPartialMedia(context))) viewModel.loadPhone()
+    }
+    val (year, photos) = state.onThisDay.firstOrNull() ?: return
+    val ago = java.time.LocalDate.now().year - year
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (ago == 1) "a year ago today" else "$ago years ago today", style = MaterialTheme.typography.titleSmall, color = c.text,
+                modifier = Modifier.weight(1f)
+            )
+            Text("${photos.size} photo${if (photos.size == 1) "" else "s"} · $year", fontSize = Ts.meta, color = c.muted)
+        }
+        Spacer(Modifier.size(Gap.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
+            PhoneAlbums.highlights(photos, 4).forEach { f -> Thumb(f, Modifier.weight(1f)) }
+            repeat((4 - photos.size.coerceAtMost(4)).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+        }
+        val earlier = state.onThisDay.drop(1).map { it.first }
+        if (earlier.isNotEmpty()) Text("also on this day in " + earlier.joinToString(", "), fontSize = Ts.caption, color = c.muted, modifier = Modifier.padding(top = Gap.xs))
+    }
+}
+
+/** Trip screen: the trip's photos from the phone, best ones first. */
+@Composable
+fun TripPhotosCard(viewModel: MindSpaceViewModel, start: java.time.LocalDate, end: java.time.LocalDate) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    val state by viewModel.phone.collectAsState()
+    LaunchedEffect(Unit) {
+        if (!state.loaded && (PhoneScanner.hasMedia(context) || PhoneScanner.hasPartialMedia(context))) viewModel.loadPhone()
+    }
+    val zone = java.time.ZoneId.systemDefault()
+    val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val photos = remember(state.files, from, to) { state.files.filter { PhoneKinds.fromCamera(it) && it.takenAt in from until to } }
+    if (photos.isEmpty()) return
+    val best = remember(photos) { PhoneAlbums.highlights(photos, 8) }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("photos from the trip", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+            Text("${photos.size} on your phone", fontSize = Ts.meta, color = c.muted)
+        }
+        Spacer(Modifier.size(Gap.s))
+        ThumbGrid(best)
+        Spacer(Modifier.size(Gap.s))
+        GlassButton("keep the highlights in trove", onClick = { viewModel.keepPhoneFiles(best) })
     }
 }

@@ -113,12 +113,14 @@ object PhoneSearch {
         val name = f.name.lowercase(Locale.ROOT)
         val folder = f.folder.lowercase(Locale.ROOT)
         val text = f.text.orEmpty().lowercase(Locale.ROOT)
+        val labels = f.labels.orEmpty()
         var score = 0.0
         var matched = 0
         var why = ""
         words.forEach { w ->
             val s = when {
                 contains(place, w) -> { if (why.isEmpty()) why = f.place.orEmpty(); 3.0 }
+                contains(labels, w) || (w.length > 3 && w.endsWith("s") && contains(labels, w.dropLast(1))) -> { if (why.isEmpty()) why = f.labels.orEmpty(); 2.5 }
                 contains(name, w) -> 2.0
                 contains(text, w) -> { if (why.isEmpty()) why = snippet(f.text.orEmpty(), w); 1.5 }
                 contains(folder, w) -> 1.0

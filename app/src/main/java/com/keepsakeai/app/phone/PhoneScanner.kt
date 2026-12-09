@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import kotlin.coroutines.resume
 
 /** Folders you picked for trove to read (Downloads, Documents…). Kept as persisted system-picker grants. */
 object PhoneFolders {
@@ -276,6 +277,7 @@ object PhoneScanner {
         val fresh = seen.filter { f -> known[f.uri].let { it == null || it.modifiedAt != f.modifiedAt || it.size != f.size } }
             .map { if (PhoneKinds.wantsText(it)) it else it.copy(textDone = true) }
             .map { if (it.kind == "photo" || it.kind == "video") it else it.copy(metaDone = true, signalsDone = true) }
+            .map { if (it.kind == "photo" && !PhoneKinds.isScreenshot(it)) it else it.copy(labelsDone = true) }
         fresh.chunked(500).forEach { dao.upsert(it) }
         val now = seen.map { it.uri }.toHashSet()
         known.keys.filter { it !in now }.chunked(500).forEach { dao.delete(it) }
@@ -299,6 +301,13 @@ object PhoneScanner {
             val batch = dao.needSignals(60).takeIf { it.isNotEmpty() } ?: break
             onProgress("looking for duplicates and blurry shots…")
             dao.upsert(batch.map { signals(app, it) })
+            left -= batch.size
+        }
+        left = budget * 2
+        while (left > 0) {
+            val batch = dao.needLabels(40).takeIf { it.isNotEmpty() } ?: break
+            onProgress("learning what's in your photos…")
+            dao.upsert(batch.map { f -> f.copy(labels = runCatching { labels(app, f) }.getOrNull(), labelsDone = true) })
             left -= batch.size
         }
         left = budget
@@ -353,6 +362,26 @@ object PhoneScanner {
             f.copy(hash = hash, sharpness = sharp, signalsDone = true)
         } catch (e: Exception) {
             f.copy(signalsDone = true)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    private val labeler by lazy {
+        com.google.mlkit.vision.label.ImageLabeling.getClient(
+            com.google.mlkit.vision.label.defaults.ImageLabelerOptions.Builder().setConfidenceThreshold(0.62f).build()
+        )
+    }
+
+    /** What's in a photo, on the phone: up to six labels like "beach, sky, people", lower case. */
+    private suspend fun labels(c: Context, f: PhoneFile): String? {
+        val bmp = thumbnail(c, Uri.parse(f.uri), 448) ?: return null
+        return try {
+            kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                labeler.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bmp, 0))
+                    .addOnSuccessListener { list -> if (cont.isActive) cont.resume(list.sortedByDescending { it.confidence }.take(6).joinToString(", ") { it.text.lowercase(Locale.ROOT) }.ifBlank { null }) }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+            }
         } finally {
             bmp.recycle()
         }

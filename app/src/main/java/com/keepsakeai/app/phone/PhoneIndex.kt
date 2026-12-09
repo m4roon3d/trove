@@ -47,6 +47,9 @@ data class PhoneFile(
     val hash: Long? = null,
     /** Higher is sharper; blurry photos score low. */
     val sharpness: Float? = null,
+    /** What's in the picture, from on-phone image labelling ("beach, sky, people"), lower case. */
+    val labels: String? = null,
+    val labelsDone: Boolean = false,
 )
 
 @Dao
@@ -69,6 +72,9 @@ interface PhoneDao {
     @Query("SELECT * FROM phone_files WHERE signalsDone = 0 AND kind = 'photo' ORDER BY takenAt DESC LIMIT :limit")
     suspend fun needSignals(limit: Int): List<PhoneFile>
 
+    @Query("SELECT * FROM phone_files WHERE labelsDone = 0 AND kind = 'photo' ORDER BY takenAt DESC LIMIT :limit")
+    suspend fun needLabels(limit: Int): List<PhoneFile>
+
     @Query("SELECT * FROM phone_files WHERE textDone = 0 ORDER BY takenAt DESC LIMIT :limit")
     suspend fun needText(limit: Int): List<PhoneFile>
 
@@ -85,7 +91,7 @@ interface PhoneDao {
 
 data class PhoneStamp(val uri: String, val modifiedAt: Long, val size: Long)
 
-@Database(entities = [PhoneFile::class], version = 1, exportSchema = false)
+@Database(entities = [PhoneFile::class], version = 2, exportSchema = false)
 abstract class PhoneIndexDb : RoomDatabase() {
     abstract fun dao(): PhoneDao
 

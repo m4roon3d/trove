@@ -96,6 +96,26 @@ object PhoneAlbums {
         return albums.filter { it.type != Type.SCREENS }.sortedWith(newestFirst) + albums.filter { it.type == Type.SCREENS }.sortedByDescending { it.files.size }
     }
 
+    /** Camera photos taken on this day in earlier years, newest year first. */
+    fun onThisDay(files: List<PhoneFile>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Int, List<PhoneFile>>> =
+        files.filter { PhoneKinds.fromCamera(it) && it.kind == "photo" && it.takenAt > 0 }
+            .map { it to Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDate() }
+            .filter { (_, d) -> d.month == today.month && d.dayOfMonth == today.dayOfMonth && d.year < today.year }
+            .groupBy({ it.second.year }, { it.first })
+            .toSortedMap(compareByDescending { it }).map { (y, fs) -> y to fs.sortedBy { it.takenAt } }
+
+    /**
+     * The best few of a set: one from each place (or each couple of hours when there's no place), the sharpest of each,
+     * in time order, up to [max].
+     */
+    fun highlights(files: List<PhoneFile>, max: Int = 9): List<PhoneFile> {
+        val photos = files.filter { it.kind == "photo" }.sortedBy { it.takenAt }
+        if (photos.size <= max) return photos
+        val groups = photos.groupBy { it.place ?: ("t" + it.takenAt / (2 * 3_600_000L)) }.values
+        val picks = groups.map { g -> g.maxBy { it.sharpness ?: 0f } }.sortedByDescending { it.sharpness ?: 0f }.take(max)
+        return picks.sortedBy { it.takenAt }
+    }
+
     /** bills, tickets, recipes, chats, shopping, maps, or null when it's none of these (or not read yet). */
     fun screenshotTopic(f: PhoneFile): String? {
         val t = (f.text.orEmpty() + " " + f.name).lowercase(Locale.ROOT)

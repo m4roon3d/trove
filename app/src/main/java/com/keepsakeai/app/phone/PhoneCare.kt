@@ -36,6 +36,7 @@ object PhoneCare {
         FORWARDS("Greeting forwards", "Good-morning and festival images from chats"),
         BIG_VIDEOS("Big old videos", "Over 300 MB and more than six months old"),
         OLD_DOWNLOADS("Big old downloads", "Over 25 MB and untouched for three months"),
+        OLD_APKS("Old app installers", "APK files: the newest of each app is kept"),
     }
 
     /** A set to clear: [keep] stays (shown for comparison), [clear] are the suggestions. */
@@ -96,8 +97,22 @@ object PhoneCare {
         files.filter { it.kind == "video" && it.source == "media" && it.size > 300 * MB && now - it.takenAt > 180L * 86_400_000 }
             .sortedByDescending { it.size }.takeIf { it.isNotEmpty() }?.let { out += TidyGroup(TidyKind.BIG_VIDEOS, emptyList(), it) }
 
+        // App installers: keep the newest copy of each app; older copies and stale lone ones can go.
+        val apks = files.filter { it.name.endsWith(".apk", true) }
+        if (apks.isNotEmpty()) {
+            val clear = apks.groupBy { apkBase(it.name) }.values.flatMap { same ->
+                val sorted = same.sortedByDescending { it.modifiedAt }
+                sorted.drop(1) + sorted.take(1).filter { now - it.modifiedAt > 90L * 86_400_000 }
+            }
+            if (clear.isNotEmpty()) {
+                val keep = apks - clear.toSet()
+                out += TidyGroup(TidyKind.OLD_APKS, keep.sortedByDescending { it.modifiedAt }, clear.sortedByDescending { it.size })
+                clear.forEach { used += it.uri }
+            }
+        }
+
         // Big downloads untouched for three months.
-        files.filter { PhoneKinds.isDownload(it) && it.kind != "photo" && it.size > 25 * MB && now - it.modifiedAt > 90L * 86_400_000 }
+        files.filter { PhoneKinds.isDownload(it) && it.kind != "photo" && it.uri !in used && it.size > 25 * MB && now - it.modifiedAt > 90L * 86_400_000 }
             .sortedByDescending { it.size }.takeIf { it.isNotEmpty() }?.let { out += TidyGroup(TidyKind.OLD_DOWNLOADS, emptyList(), it) }
 
         return out
@@ -114,4 +129,54 @@ object PhoneCare {
 
     /** Only gallery items can go to the phone's bin; files in picked folders are opened in their own app instead. */
     fun canBin(f: PhoneFile) = f.source == "media"
+
+    /** Files read with All files access can be deleted by trove directly (for good, after a confirm). */
+    fun canDelete(f: PhoneFile) = f.source == "allfiles"
+
+    /** "app-debug (3).apk", "app-debug.apk" and "app-debug-v2.1.apk" are all the same app. */
+    fun apkBase(name: String): String = name.lowercase(Locale.ROOT).removeSuffix(".apk")
+        .replace(Regex("""\s*\(\d+\)$"""), "")
+        .replace(Regex("""[-_ ]?v?\d+(\.\d+)*$"""), "")
+        .trim()
+
+    // ── Storage at a glance ─────────────────────────────────────────
+
+    data class Slice(val label: String, val bytes: Long, val count: Int)
+
+    /** Where the space goes, among the files trove can see; biggest first. */
+    fun storage(files: List<PhoneFile>): List<Slice> {
+        fun slice(f: PhoneFile) = when {
+            PhoneKinds.fromChatApp(f) -> "WhatsApp & chats"
+            PhoneKinds.isScreenshot(f) -> "Screenshots"
+            f.name.endsWith(".apk", true) -> "App installers"
+            PhoneKinds.isDownload(f) -> "Downloads"
+            f.kind == "video" -> "Videos"
+            f.kind == "photo" -> "Photos"
+            f.kind == "audio" -> "Music & audio"
+            else -> "Documents"
+        }
+        return files.groupBy { slice(it) }.map { (k, v) -> Slice(k, v.sumOf { it.size }, v.size) }.sortedByDescending { it.bytes }
+    }
+
+    // ── Documents that expire ───────────────────────────────────────
+
+    data class Expiring(val file: PhoneFile, val endsAt: Long, val what: String)
+
+    /** Policies, warranties, IDs and the like whose text carries an end date still ahead ("valid till 12 Mar 2027"). */
+    fun expiring(files: List<PhoneFile>, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): List<Expiring> =
+        files.filter { (it.kind == "doc" || PhoneKinds.isScreenshot(it) || PhoneKinds.fromChatApp(it)) && !it.text.isNullOrBlank() }.mapNotNull { f ->
+            val body = f.text.orEmpty()
+            val at = com.keepsakeai.app.expiry.Expiries.find(body, now, zone) ?: return@mapNotNull null
+            val t = body.lowercase(Locale.ROOT)
+            val what = when {
+                "insurance" in t || "policy" in t -> "Insurance"
+                "warranty" in t || "guarantee" in t -> "Warranty"
+                "passport" in t -> "Passport"
+                "licence" in t || "license" in t -> "Licence"
+                "subscription" in t || "membership" in t -> "Subscription"
+                "puc" in t || "pollution" in t -> "PUC certificate"
+                else -> "Document"
+            }
+            Expiring(f, at, what)
+        }.distinctBy { it.what + it.endsAt }.sortedBy { it.endsAt }
 }

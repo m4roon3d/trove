@@ -166,6 +166,11 @@ fun TripScreen(viewModel: MindSpaceViewModel, memoryId: Long, onClose: () -> Uni
             }
         }
 
+        // Photos from the trip, from the phone, once it has started.
+        val tripStart = trip.start
+        val tripEnd = trip.end ?: trip.start
+        if (tripStart != null && tripEnd != null && !today.isBefore(tripStart)) item { TripPhotosCard(viewModel, tripStart, tripEnd) }
+
         // What it cost
         val spent = Trips.spends(expenses, trip)
         if (trip.start != null && !today.isBefore(trip.start)) item {
