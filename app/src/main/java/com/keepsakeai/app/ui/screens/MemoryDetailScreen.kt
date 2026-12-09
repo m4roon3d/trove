@@ -168,6 +168,9 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
             com.keepsakeai.app.ui.components.MemoryCover(m, a1 to a2, photoHeight = 340.dp, drawnHeight = null, corner = 26.dp)
         }
         item { com.keepsakeai.app.ui.components.TripPlacePhotos(m, c.text, c.muted) }
+        // What you said when you shared it, and the place's video tours.
+        item { com.keepsakeai.app.ui.components.ShareNoteCard(m) }
+        item { com.keepsakeai.app.ui.components.PlaceVideos(viewModel, m) }
 
         // Title, collection, thread, date
         item {
