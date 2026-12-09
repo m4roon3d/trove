@@ -126,6 +126,8 @@ dependencies {
 
     // On-device OCR (ML Kit)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // On-phone photo labels ("beach", "dog", "food") for phone search.
+    implementation("com.google.mlkit:image-labeling:17.0.9")
 
     // CameraX for OSee-style Live Visual Scanning
     val cameraXVersion = "1.4.0"
