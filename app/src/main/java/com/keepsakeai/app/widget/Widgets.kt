@@ -83,12 +83,13 @@ private data class Snapshot(
  * How see-through it is: set when it's placed (or by long-press → reconfigure), or by tapping ◐ on the widget.
  */
 class TroveWidget : GlanceAppWidget() {
+    override val stateDefinition = androidx.glance.state.PreferencesGlanceStateDefinition
+
     override val sizeMode = SizeMode.Responsive(setOf(DpSize(130.dp, 120.dp), DpSize(260.dp, 120.dp), DpSize(260.dp, 220.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         ThemeStore.load(context)
         val wid = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrDefault(-1)
-        val style = WidgetStyleStore.get(context, wid)
         val palette = ThemeStore.palette
         val app = context.applicationContext as MindSpaceApp
         val now = System.currentTimeMillis()
@@ -110,7 +111,12 @@ class TroveWidget : GlanceAppWidget() {
                 currency = app.apiKeyStore.defaultCurrency.ifBlank { "INR" },
             )
         }.getOrDefault(Snapshot(WeatherRepo.cached(app), null, null, emptyList(), 0.0, 0.0, "INR"))
-        provideContent { TroveContent(context, style, palette, snap) }
+        provideContent {
+            // The look is read while drawing, keyed to a version bumped on each save, so changes show at once.
+            val version = androidx.glance.currentState(STYLE_VERSION) ?: 0L
+            val style = androidx.compose.runtime.remember(version) { WidgetStyleStore.get(context, wid) }
+            TroveContent(context, wid, style, palette, snap)
+        }
     }
 }
 
@@ -119,14 +125,15 @@ class MindSpaceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TroveWidget()
 }
 
-/** ◐ on the widget: steps through solid → see-through → clear. */
-class CycleOpacity : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val wid = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(glanceId) }.getOrDefault(-1)
-        val s = WidgetStyleStore.get(context, wid)
-        WidgetStyleStore.save(context, wid, s.copy(opacity = WidgetLook.nextOpacity(s.opacity)))
-        TroveWidget().updateAll(context)
+val STYLE_VERSION = androidx.datastore.preferences.core.longPreferencesKey("style_version")
+
+/** Redraws one placed widget with its saved look right away. */
+suspend fun applyWidgetStyle(context: Context, appWidgetId: Int) {
+    val id = runCatching { GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId) }.getOrNull() ?: return
+    androidx.glance.appwidget.state.updateAppWidgetState(context, androidx.glance.state.PreferencesGlanceStateDefinition, id) {
+        it.toMutablePreferences().apply { this[STYLE_VERSION] = System.currentTimeMillis() }
     }
+    TroveWidget().update(context, id)
 }
 
 /** Plain rules for the widget, unit-tested. */
@@ -147,7 +154,7 @@ object WidgetLook {
     }
 }
 
-/** The theme's gradient (or a soft light one for dark text), at the chosen opacity, with rounded corners. */
+/** The chosen background (theme gradient, theme solid, theme light, dark or light glass) at the chosen opacity and corners. */
 private fun backdrop(p: Palette, style: WidgetStyle, wDp: Float, hDp: Float): Bitmap {
     val scale = 2f
     val w = (wDp * scale).toInt().coerceIn(80, 1100)
@@ -155,35 +162,47 @@ private fun backdrop(p: Palette, style: WidgetStyle, wDp: Float, hDp: Float): Bi
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val alpha = (style.opacity.coerceIn(0, 100) * 255 / 100)
     if (alpha == 0) return bmp
-    val colors = if (style.lightText) listOf(p.primaryDeep, p.primary, p.secondary) else listOf(p.lightBase, p.tertiaryLight, p.lightBaseBottom)
+    val colors = style.backgroundColors(p).let { if (it.size == 1) it + it else it }
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), colors.map { it.toArgb() }.toIntArray(), null, Shader.TileMode.CLAMP)
         this.alpha = alpha
     }
-    val r = 26f * scale
+    val r = style.radiusDp * scale
     Canvas(bmp).drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, paint)
     return bmp
 }
 
 @Composable
-private fun TroveContent(context: Context, style: WidgetStyle, p: Palette, s: Snapshot) {
+private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Palette, s: Snapshot) {
     val size = LocalSize.current
     val wide = size.width >= 250.dp
     val tall = size.height >= 210.dp
-    val text = if (style.lightText) Color.White else p.inkLight
-    val soft = if (style.lightText) Color.White.copy(alpha = 0.82f) else p.mutedLight
-    val chip = if (style.lightText) Color.White.copy(alpha = 0.16f) else p.inkLight.copy(alpha = 0.07f)
+    val light = style.useLightText
+    val text = if (light) Color.White else p.inkLight
+    val soft = if (light) Color.White.copy(alpha = 0.82f) else p.mutedLight
+    val chip = if (light) Color.White.copy(alpha = 0.16f) else p.inkLight.copy(alpha = 0.07f)
+    fun ts(color: Color, sp: Int, weight: FontWeight = FontWeight.Normal) =
+        com.keepsakeai.app.widget.ts(color, (sp * style.scale).roundToInt(), weight)
+    val settings = androidx.glance.appwidget.action.actionStartActivity(
+        android.content.Intent(context, WidgetConfigActivity::class.java)
+            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, wid)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    )
     val w = s.weather
     val bg = backdrop(p, style, size.width.value, size.height.value)
 
     Box(
-        GlanceModifier.fillMaxSize().cornerRadius(26.dp).background(ImageProvider(bg), ContentScale.FillBounds)
+        GlanceModifier.fillMaxSize().cornerRadius(style.radiusDp.dp).background(ImageProvider(bg), ContentScale.FillBounds)
             .clickable(openApp("home"))
     ) {
         Column(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
             // Weather.
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (w != null) {
+                if (!style.shows(WidgetStyle.SHOW_WEATHER)) {
+                    Column(GlanceModifier.defaultWeight()) {
+                        Text(SimpleDateFormat("EEEE, d MMM", Locale.ENGLISH).format(java.util.Date()).lowercase(), style = ts(text, 16, FontWeight.Bold))
+                    }
+                } else if (w != null) {
                     Text(WidgetLook.emoji(w.now.code, w.now.isDay), style = ts(text, if (wide) 30 else 24))
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {
@@ -206,25 +225,27 @@ private fun TroveContent(context: Context, style: WidgetStyle, p: Palette, s: Sn
                         Text("open trove for the weather", style = ts(soft, 11))
                     }
                 }
-                // Transparency, right on the widget.
+                // The widget's own settings: background, transparency, text, corners, what to show.
                 Box(
-                    GlanceModifier.size(30.dp).cornerRadius(15.dp).background(ColorProvider(chip)).clickable(actionRunCallback<CycleOpacity>()),
+                    GlanceModifier.size(30.dp).cornerRadius(15.dp).background(ColorProvider(chip)).clickable(settings),
                     contentAlignment = Alignment.Center
-                ) { Text("◐", style = ts(text, 14, FontWeight.Bold)) }
+                ) { Text("⚙", style = ts(text, 14, FontWeight.Bold)) }
             }
 
             Spacer(GlanceModifier.height(if (tall) 12.dp else 8.dp))
 
             // Next up.
-            Text("next up", style = ts(soft, 10, FontWeight.Medium))
-            Text(s.next ?: "Nothing planned. A clear day.", style = ts(text, 14, FontWeight.Bold), maxLines = if (tall) 2 else 1)
-            if (wide && s.nextSub != null) Text(s.nextSub, style = ts(soft, 11), maxLines = 1)
-            if (tall) s.more.forEach { m -> Text("· $m", style = ts(soft, 12), maxLines = 1) }
+            if (style.shows(WidgetStyle.SHOW_NEXT)) {
+                Text("next up", style = ts(soft, 10, FontWeight.Medium))
+                Text(s.next ?: "Nothing planned. A clear day.", style = ts(text, 14, FontWeight.Bold), maxLines = if (tall) 2 else 1)
+                if (wide && s.nextSub != null) Text(s.nextSub, style = ts(soft, 11), maxLines = 1)
+                if (tall) s.more.forEach { m -> Text("· $m", style = ts(soft, 12), maxLines = 1) }
+            }
 
             Spacer(GlanceModifier.defaultWeight())
 
             // Today's spend.
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (style.shows(WidgetStyle.SHOW_SPEND)) Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(money(s.currency, s.spentToday), style = ts(text, 14, FontWeight.Bold))
                 Text(" today", style = ts(soft, 11))
                 if (wide) {
@@ -234,7 +255,7 @@ private fun TroveContent(context: Context, style: WidgetStyle, p: Palette, s: Sn
             }
 
             // Five days and quick capture, when there's room.
-            if (tall && wide && w != null && w.days.size > 1) {
+            if (style.shows(WidgetStyle.SHOW_DAYS) && tall && wide && w != null && w.days.size > 1) {
                 Spacer(GlanceModifier.height(10.dp))
                 Row(GlanceModifier.fillMaxWidth()) {
                     w.days.drop(1).take(5).forEach { d ->
@@ -246,7 +267,7 @@ private fun TroveContent(context: Context, style: WidgetStyle, p: Palette, s: Sn
                     }
                 }
             }
-            if (tall) {
+            if (style.shows(WidgetStyle.SHOW_CAPTURE) && tall) {
                 Spacer(GlanceModifier.height(10.dp))
                 Row(GlanceModifier.fillMaxWidth().height(40.dp)) {
                     Capture(chip, text, R.drawable.ic_glyph_note, "note", "note")
