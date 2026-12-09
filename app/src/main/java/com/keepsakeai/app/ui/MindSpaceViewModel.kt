@@ -293,9 +293,78 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val pipeline = com.keepsakeai.app.capture.CapturePipeline(app)
 
-    fun captureText(text: String, source: CaptureSource = CaptureSource.TEXT_NOTE, url: String? = null, photoUri: String? = null) {
+    // ── Sharing in from other apps ─────────────────────────────
+
+    /** Something shared into trove, waiting in the note popup. */
+    val pendingShare = MutableStateFlow<com.keepsakeai.app.ui.components.PendingShare?>(null)
+
+    /** The note typed in the share popup; applies to what's saved from that share. */
+    private var shareNote: String? = null
+    private var shareNoteAt = 0L
+    private fun activeNote(): String? = shareNote?.takeIf { System.currentTimeMillis() - shareNoteAt < 10 * 60_000L }
+
+    fun offerShare(text: String?, uris: List<Uri>) {
+        val link = text?.let { com.keepsakeai.app.capture.LinkContentExtractor.extractFirstUrl(it) }
+        pendingShare.value = com.keepsakeai.app.ui.components.PendingShare(
+            text = text?.takeIf { it.isNotBlank() }, uris = uris, link = link,
+            place = link != null && com.keepsakeai.app.capture.PlaceMedia.looksLikePlace(link, text.orEmpty()),
+        )
+    }
+
+    /** Saves a share with its note; [wantMedia] pulls in the place's photos and videos afterwards. */
+    fun saveShareText(share: com.keepsakeai.app.ui.components.PendingShare, note: String, wantMedia: Boolean) {
+        val text = share.text ?: return
+        val source = if (text.contains("http")) CaptureSource.LINK_CAPTURE else CaptureSource.SHARE_SHEET
+        setShareNote(note)
+        captureText(text, source, wantMedia = wantMedia || (share.link != null && com.keepsakeai.app.capture.PlaceMedia.noteAsksForMedia(note)))
+    }
+
+    fun setShareNote(note: String) {
+        shareNote = note.ifBlank { null }
+        shareNoteAt = System.currentTimeMillis()
+    }
+
+    private fun clearShareNote() { shareNote = null }
+
+    /** Bumped when a card gains photos or videos, so an open card shows them. */
+    val placeMediaTick = MutableStateFlow(0)
+    val placeMediaBusy = MutableStateFlow<Long?>(null)
+
+    /** Finds the photos and videos of the place a card links to, and adds them to the card. */
+    fun addPlaceMedia(memoryId: Long, quiet: Boolean = false) {
+        if (placeMediaBusy.value == memoryId) return
+        viewModelScope.launch {
+            val m = dao.getMemoryById(memoryId) ?: return@launch
+            placeMediaBusy.value = memoryId
+            if (!quiet) statusMessage.value = "Finding photos and videos…"
+            val found = runCatching { com.keepsakeai.app.capture.PlaceMedia.find(m.sourceUrl, m.title) }.getOrNull()
+            val have = m.photoUrisCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            val files = if (found != null && have.size < 8) com.keepsakeai.app.capture.PlaceMedia.download(app, found.images, memoryId, 8 - have.size) else emptyList()
+            if (files.isNotEmpty()) dao.getMemoryById(memoryId)?.let { latest ->
+                dao.updateMemory(latest.copy(photoUrisCsv = (latest.photoUrisCsv.split(",").map { it.trim() }.filter { it.isNotBlank() } + files).joinToString(",")))
+            }
+            val vids = found?.videos.orEmpty()
+            if (vids.isNotEmpty()) com.keepsakeai.app.capture.PlaceMedia.saveVideos(app, memoryId, vids)
+            placeMediaBusy.value = null
+            placeMediaTick.value++
+            statusMessage.value = when {
+                files.isEmpty() && vids.isEmpty() -> "Couldn't find photos or videos for this one"
+                vids.isEmpty() -> "Added ${files.size} photo${if (files.size > 1) "s" else ""}"
+                files.isEmpty() -> "Added ${vids.size} video${if (vids.size > 1) "s" else ""}"
+                else -> "Added ${files.size} photo${if (files.size > 1) "s" else ""} and ${vids.size} video${if (vids.size > 1) "s" else ""}"
+            }
+        }
+    }
+
+    fun captureText(text: String, source: CaptureSource = CaptureSource.TEXT_NOTE, url: String? = null, photoUri: String? = null, wantMedia: Boolean = false) {
         if (text.isBlank()) return
         viewModelScope.launch {
+            try { captureTextNow(text, source, url, photoUri, wantMedia) } finally { clearShareNote() }
+        }
+    }
+
+    private suspend fun captureTextNow(text: String, source: CaptureSource, url: String?, photoUri: String?, wantMedia: Boolean) {
+        run {
             // A song shared from Shazam, Spotify, YouTube Music, JioSaavn, Apple Music…: the same card trove's song search makes.
             if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) {
                 // A Google search shared from the results page (share.google/…): a song search becomes a song card.
@@ -318,9 +387,9 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                         val id = com.keepsakeai.app.songs.Songs.save(app, song, "on Google", "Google" to target)
                         statusMessage.value = "Saved ${song.title} to listen"
                         openMemory(id)
-                        return@launch
+                        return
                     }
-                    if (q != null) { saveCaptureAsSongIfItIs("Google search: $q\n$target", source, target, photoUri, shared = "Google" to target); return@launch }
+                    if (q != null) { saveCaptureAsSongIfItIs("Google search: $q\n$target", source, target, photoUri, shared = "Google" to target); return }
                 }
                 val shared = com.keepsakeai.app.songs.SongShare.detect(text)
                 if (shared != null) {
@@ -332,12 +401,13 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                         val id = com.keepsakeai.app.songs.Songs.save(app, song, "on ${shared.service}", shared.url?.let { shared.service to it })
                         statusMessage.value = "Saved ${song.title} to listen"
                         openMemory(id)
-                        return@launch
+                        return
                     }
                 }
             }
-            if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) saveCaptureAsSongIfItIs(text, source, url, photoUri)
-            else saveCapture(text, source, url, photoUri)
+            val id = if (source == CaptureSource.LINK_CAPTURE || source == CaptureSource.SHARE_SHEET) saveCaptureAsSongIfItIs(text, source, url, photoUri)
+            else saveCaptureResult(text, source, url, photoUri)?.memoryId
+            if (wantMedia && id != null) addPlaceMedia(id)
         }
     }
 
@@ -345,17 +415,18 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
      * Saves a share as usual; then, if what was saved is about one song, swaps it for a song card, so a song looks the
      * same however it arrived (trove's song search, Shazam, a music app, Google, a friend's message).
      */
-    private suspend fun saveCaptureAsSongIfItIs(text: String, source: CaptureSource, url: String?, photoUri: String?, shared: Pair<String, String>? = null) {
-        val saved = saveCaptureResult(text, source, url, photoUri) ?: return
+    private suspend fun saveCaptureAsSongIfItIs(text: String, source: CaptureSource, url: String?, photoUri: String?, shared: Pair<String, String>? = null): Long? {
+        val saved = saveCaptureResult(text, source, url, photoUri) ?: return null
         val a = saved.analyzed
         val song = runCatching {
             com.keepsakeai.app.songs.SongShare.fromCapture(app, text, a.title, a.summary, a.tags.joinToString(","))
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return saved.memoryId
         val link = shared ?: com.keepsakeai.app.capture.LinkContentExtractor.extractFirstUrl(text)?.let { "Open the shared link" to it }
         val id = com.keepsakeai.app.songs.Songs.save(app, song, "shared with trove", link)
         saved.memoryId?.let { old -> dao.getMemoryById(old)?.let { m -> if (m.id != id) { dao.deleteMemory(m); entityStore.forgetMemory(m.id) } } }
         statusMessage.value = "Saved ${song.title} to listen"
         openMemory(id)
+        return null
     }
 
     private suspend fun saveCapture(
@@ -369,7 +440,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         hint: String? = null, extraPhotos: List<String> = emptyList(), aiImage: ByteArray? = null,
     ): com.keepsakeai.app.capture.CapturePipeline.Saved? {
         isCapturing.value = true
-        val saved = runCatching { pipeline.save(text, source, url, photoUri, hint = hint, geo = geo, extraPhotos = extraPhotos, aiImage = aiImage) }.getOrNull()
+        // A note typed when sharing: kept on the card and steers how it's read.
+        val note = activeNote()
+        val withNote = if (note != null) "$text\n\nMy note: $note" else text
+        val fullHint = listOfNotNull(hint, note?.let { NOTE_HINT }).joinToString("\n").ifBlank { null }
+        val saved = runCatching { pipeline.save(withNote, source, url, photoUri, hint = fullHint, geo = geo, extraPhotos = extraPhotos, aiImage = aiImage) }.getOrNull()
         isCapturing.value = false
         if (saved == null) {
             statusMessage.value = "Couldn't save that. Try again."
@@ -788,7 +863,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun captureMediaUris(uris: List<Uri>, source: CaptureSource = CaptureSource.CAMERA_SCAN) {
         if (uris.isEmpty()) return
         if (uris.size > 1) { albumChoice.value = uris to source; return }
-        viewModelScope.launch { saveMedia(uris.first(), source, quiet = false) }
+        viewModelScope.launch { try { saveMedia(uris.first(), source, quiet = false) } finally { clearShareNote() } }
     }
 
     fun chooseAlbum(asOneCard: Boolean) {
@@ -823,6 +898,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 statusMessage.value = "Saved $ok of ${items.size}"
             }
+            clearShareNote()
         }
     }
 
@@ -1723,3 +1799,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 }
+
+/** For a capture that came with the user's own note (after "My note:"). */
+private const val NOTE_HINT = "The user added a note when saving this, after \"My note:\". It's in their own words and matters most: " +
+    "let it shape the title, collection and tags, keep its meaning in the summary, and act on what it asks " +
+    "(a reminder, a to-do, a trip or plan this belongs to)."

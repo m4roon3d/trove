@@ -348,6 +348,20 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
+                    // The share popup: a note and options before saving what was shared.
+                    val share by viewModel.pendingShare.collectAsState()
+                    if (!locked.value) share?.let { p ->
+                        com.keepsakeai.app.ui.components.ShareNoteDialog(
+                            p,
+                            onSave = { note, media ->
+                                viewModel.pendingShare.value = null
+                                if (p.uris.isNotEmpty()) { viewModel.setShareNote(note); captureShared(p.uris) }
+                                else viewModel.saveShareText(p, note, media)
+                            },
+                            onCancel = { viewModel.pendingShare.value = null }
+                        )
+                    }
+
                     if (locked.value) {
                         LaunchedEffect(Unit) { unlock() }
                         LockScreen(onUnlock = { unlock() })
@@ -376,12 +390,14 @@ class MainActivity : FragmentActivity() {
             "spend" -> requestedTab.intValue = TAB_SPEND
             "settings" -> requestedTab.intValue = TAB_SETTINGS
         }
+        // Shares from other apps open the note popup first; nothing is saved until you tap save.
         if (intent.action == Intent.ACTION_SEND) {
             val type = intent.type.orEmpty()
             if (type.startsWith("text/")) {
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-                val source = if (sharedText.contains("http")) CaptureSource.LINK_CAPTURE else CaptureSource.SHARE_SHEET
-                viewModel.captureText(sharedText, source = source)
+                val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+                val full = if (subject.isNotBlank() && subject !in sharedText) "$subject\n$sharedText" else sharedText
+                if (full.isNotBlank()) viewModel.offerShare(full, emptyList())
             } else if (type.startsWith("image/") || type.startsWith("video/")) {
                 val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -389,8 +405,9 @@ class MainActivity : FragmentActivity() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-                uri?.let { captureShared(listOf(it)) }
+                uri?.let { viewModel.offerShare(null, listOf(it)) }
             }
+            requestedTab.intValue = TAB_HOME
         }
         if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -399,8 +416,11 @@ class MainActivity : FragmentActivity() {
                 @Suppress("DEPRECATION")
                 intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             }
-            captureShared(uris.take(10))
+            if (uris.isNotEmpty()) viewModel.offerShare(null, uris.take(10))
+            requestedTab.intValue = TAB_HOME
         }
+        // Don't handle the same share again if the screen is recreated.
+        intent.action = null
     }
 
     // Shared photos keep their GPS only if we can ask for the original: ask once, then save either way.
