@@ -22,6 +22,7 @@ class WeatherAlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         if (!WeatherRepo.alertsOn(c)) return Result.success()
         val w = runCatching { WeatherRepo.refresh(c) }.getOrNull() ?: return Result.success()
         runCatching { WeatherRepo.refreshOfficial(c) }
+        runCatching { com.keepsakeai.app.widget.TroveWidgets.updateAll(c) }
         WeatherRepo.unsent(c, WeatherRepo.alerts(c, w)).take(3).forEach { a ->
             Notifier.show(c, Notifier.WEATHER, ("weather" + a.key).hashCode(), a.title, a.text, openTab = "home")
         }

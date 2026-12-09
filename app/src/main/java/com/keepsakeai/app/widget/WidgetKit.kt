@@ -74,6 +74,6 @@ fun daysLabel(days: Int): String = when {
 object TroveWidgets {
     /** Refresh every trove widget on the home screen. */
     suspend fun updateAll(context: Context) {
-        listOf(TodayWidget(), CaptureWidget(), MoneyWidget(), ComingUpWidget()).forEach { runCatching { it.updateAll(context) } }
+        runCatching { TroveWidget().updateAll(context) }
     }
 }

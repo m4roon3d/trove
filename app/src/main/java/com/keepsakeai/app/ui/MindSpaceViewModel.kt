@@ -1436,6 +1436,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             com.keepsakeai.app.weather.WeatherRepo.refresh(app, force)?.let { weather.value = it }
             runCatching { com.keepsakeai.app.weather.WeatherRepo.refreshOfficial(app) }
             weatherAlerts.value = withContext(Dispatchers.IO) { com.keepsakeai.app.weather.WeatherRepo.alerts(app, weather.value) }
+            runCatching { com.keepsakeai.app.widget.TroveWidgets.updateAll(app) }
         }
     }
 
