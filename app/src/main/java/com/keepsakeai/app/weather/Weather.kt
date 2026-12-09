@@ -104,7 +104,7 @@ object WeatherMath {
     fun compass(deg: Int) = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[(((deg % 360) + 360) % 360 + 22) / 45 % 8]
 
     /** Parses Open-Meteo's forecast reply: current, the next [hoursAhead] hours, and today plus the next five days. */
-    fun parse(forecast: String, airJson: String?, place: String?, fetchedAt: Long, model: String, hoursAhead: Int = 24): Weather {
+    fun parse(forecast: String, airJson: String?, place: String?, fetchedAt: Long, model: String, hoursAhead: Int = 24, maxDays: Int = 6): Weather {
         val root = JSONObject(forecast)
         val cur = root.getJSONObject("current")
         val now = Now(
@@ -140,7 +140,7 @@ object WeatherMath {
                 rainChance = dbl("precipitation_probability_max", i)?.roundToInt(), rainMm = dbl("precipitation_sum", i) ?: 0.0,
                 uv = dbl("uv_index_max", i), sunrise = time("sunrise", i), sunset = time("sunset", i), windMax = dbl("wind_speed_10m_max", i),
             )
-        }.filter { !it.max.isNaN() && !it.date.isBefore(nowTime.toLocalDate()) }.take(6)
+        }.filter { !it.max.isNaN() && !it.date.isBefore(nowTime.toLocalDate()) }.take(maxDays)
 
         val air = airJson?.let { a ->
             runCatching {
