@@ -26,7 +26,27 @@ class WeatherAlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
         WeatherRepo.unsent(c, WeatherRepo.alerts(c, w)).take(3).forEach { a ->
             Notifier.show(c, Notifier.WEATHER, ("weather" + a.key).hashCode(), a.title, a.text, openTab = "home")
         }
+        runCatching { tripHeadsUp(c) }
         return Result.success()
+    }
+
+    /** A trip starting in 1 to 3 days: its forecast and what to pack, once. */
+    private suspend fun tripHeadsUp(c: Context) {
+        val app = c.applicationContext as com.keepsakeai.app.MindSpaceApp
+        val today = java.time.LocalDate.now()
+        app.database.dao().getAllMemories().mapNotNull { com.keepsakeai.app.travel.Trips.tripFor(app, it) }
+            .filter { t -> t.start != null && t.end != null && java.time.temporal.ChronoUnit.DAYS.between(today, t.start) in 1..3 }
+            .forEach { t ->
+                val w = WeatherRepo.forecastFor(c, t.destination) ?: return@forEach
+                val days = com.keepsakeai.app.weather.TripWeather.tripDays(w, t.start!!, t.end!!)
+                if (days.isEmpty()) return@forEach
+                val alert = com.keepsakeai.app.weather.WeatherAlert("trip_${t.memoryId}_${t.start}", "Weather for ${t.destination}", "", severe = false)
+                if (WeatherRepo.unsent(c, listOf(alert)).isEmpty()) return@forEach
+                val pack = com.keepsakeai.app.weather.TripWeather.packing(days)
+                val text = com.keepsakeai.app.weather.TripWeather.headline(t.destination, days) +
+                    (if (pack.isEmpty()) "" else " Pack: " + pack.joinToString("; ") { it.substringBefore(":").replaceFirstChar { ch -> ch.lowercase() } } + ".")
+                Notifier.show(c, Notifier.WEATHER_DAILY, ("trip" + t.memoryId).hashCode(), "🧳 ${t.destination}: the weather while you're there", text, openTab = "home")
+            }
     }
 
     companion object {

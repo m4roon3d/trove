@@ -1060,6 +1060,36 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         return fixed
     }
 
+    /** Parcels on their way (from the last SMS read): shown on home. */
+    val deliveries = MutableStateFlow<List<com.keepsakeai.app.capture.Deliveries.Update>>(emptyList())
+
+    /**
+     * Each card statement becomes "Pay credit card XX3092 · ₹45,701" on its due date (9 am, reminded the day before),
+     * unless a payment of at least the minimum to that card came after the statement.
+     */
+    private suspend fun fileStatements(list: List<Pair<com.keepsakeai.app.finance.CardStatement.Statement, Long>>): Int {
+        if (list.isEmpty()) return 0
+        val zone = java.time.ZoneId.systemDefault()
+        val paid = dao.getAllExpenses().filter { com.keepsakeai.app.finance.TransferMatcher.isCardBill("${it.merchant} ${it.category}") }
+        var added = 0
+        list.groupBy { "${it.first.card}|${it.first.dueDate}" }.values.map { it.maxBy { p -> p.second } }.forEach { (st, at) ->
+            val due = st.dueDate.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            if (due < System.currentTimeMillis() - 86_400_000L) return@forEach
+            val settled = paid.any { p ->
+                p.timestamp >= at && p.amount + 1 >= (st.minDue ?: st.totalDue) &&
+                    (st.card == null || p.merchant.contains(st.card))
+            }
+            if (settled) return@forEach
+            val title = "Pay credit card" + (st.card?.let { " XX$it" } ?: "") + " · " + com.keepsakeai.app.intents.engine.IntentMatch.rupees(st.totalDue)
+            val id = due + (st.card?.toLongOrNull() ?: 0L)
+            if (reminderStore.all().any { it.id == id }) return@forEach
+            val r = KeepReminder(id = id, title = title, atMillis = due, kind = "due", memoryId = 0L, status = "scheduled", hasTime = false)
+            val kept = reminderStore.add(r)
+            if (kept.id == r.id) { runCatching { com.keepsakeai.app.worker.ReminderWorker.schedule(app, r) }; added++ }
+        }
+        return added
+    }
+
     /** Removes repeated card-bill payments (same card, same amount to the paisa, within a day and a half); keeps the first. */
     private suspend fun dedupeCardBills(): Int {
         val bills = dao.getAllExpenses().filter {
@@ -1116,7 +1146,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             // say "card bill". File each as a card bill, or add it when it was never saved.
             val billsFixed = withContext(Dispatchers.IO) { fileCardBills(cardDebits) }
             if (billsFixed > 0) statusMessage.value = "Filed $billsFixed credit card bill payment${if (billsFixed > 1) "s" else ""} (not counted as spending)"
-            if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty()) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
+            // Card statements: a reminder to pay by the due date, unless that bill is already paid.
+            val billsDue = withContext(Dispatchers.IO) { fileStatements(scan.statements) }
+            // Parcels arriving today or tomorrow, or delivered today.
+            deliveries.value = com.keepsakeai.app.capture.Deliveries.current(scan.deliveries, java.time.LocalDate.now())
+            if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty() || billsDue > 0) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
             val cardNote = if (cardTicked > 0) cardPaid?.let { (amt, at) ->
                 val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
                 "Card bill of ${com.keepsakeai.app.intents.engine.IntentMatch.rupees(amt)} paid on $day: ticked off".also { statusMessage.value = it }
