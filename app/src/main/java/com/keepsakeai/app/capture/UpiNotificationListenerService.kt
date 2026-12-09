@@ -34,9 +34,34 @@ class UpiNotificationListenerService : NotificationListenerService() {
         "in.org.npci.upiapp"                      // BHIM
     )
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        val pkg = sbn?.packageName ?: return
+        if (LiveOrders.appFor(pkg) == null) return
+        // The live-tracking notification going away means the order or ride is over.
+        if ((sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) {
+            LiveOrders.ended(this, pkg)
+            com.keepsakeai.app.widget.GlanceRefresh.soon(this)
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         val pkg = sbn.packageName ?: return
+        // Food orders and rides in progress, for the widget.
+        if (LiveOrders.appFor(pkg) != null) {
+            val ex = sbn.notification.extras
+            val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            LiveOrders.parse(
+                pkg, ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
+                (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty(),
+                System.currentTimeMillis(), ongoing
+            )?.let { u ->
+                val before = LiveOrders.get(this, pkg)
+                LiveOrders.save(this, u)
+                if (before == null || before.stage != u.stage || before.minutes != u.minutes) com.keepsakeai.app.widget.GlanceRefresh.soon(this)
+            }
+            return
+        }
         if (pkg !in supportedPackages && !pkg.contains("bank", ignoreCase = true)) return
 
         val extras = sbn.notification.extras

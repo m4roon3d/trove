@@ -22,7 +22,11 @@ data class CalEvent(
     val allDay: Boolean,
     val location: String = "",
     val calendar: String = "",
+    val description: String = "",
 ) {
+    /** A video-call link in the location or notes (Meet, Zoom, Teams, Webex), if any. */
+    fun meetingLink(): String? = CalendarReader.meetingLink("$location\n$description")
+
     fun timeLabel(): String =
         if (allDay) "all day"
         else SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(begin)).lowercase()
@@ -32,6 +36,10 @@ data class CalEvent(
 object CalendarReader {
 
     private const val DAY = 24L * 60 * 60 * 1000
+
+    private val meeting = Regex("""https?://(?:[a-z0-9-]+\.)*(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com)/[^\s<>"')]+""", RegexOption.IGNORE_CASE)
+
+    fun meetingLink(text: String): String? = meeting.find(text)?.value?.trimEnd('.', ',', ';')
 
     fun hasPermission(context: Context) =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -52,6 +60,7 @@ object CalendarReader {
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS,
             CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.DESCRIPTION,
         )
         val out = mutableListOf<CalEvent>()
         runCatching {
@@ -68,7 +77,8 @@ object CalendarReader {
                         title = c.getString(1)?.trim().orEmpty().ifBlank { "(no title)" },
                         begin = begin, end = end, allDay = allDay,
                         location = c.getString(5)?.trim().orEmpty(),
-                        calendar = c.getString(6).orEmpty()
+                        calendar = c.getString(6).orEmpty(),
+                        description = c.getString(9)?.take(2000).orEmpty(),
                     )
                 }
             }

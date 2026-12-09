@@ -44,6 +44,7 @@ object ReminderTwins {
 
 /** Reminders live in preferences (no database migration needed). */
 class ReminderStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.applicationContext.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
     fun all(): List<KeepReminder> = runCatching {
@@ -66,6 +67,7 @@ class ReminderStore(context: Context) {
                 .put("memoryId", it.memoryId).put("status", it.status).put("notifyAt", it.notifyAt).put("hasTime", it.hasTime))
         }
         prefs.edit().putString("items", arr.toString()).apply()
+        com.keepsakeai.app.widget.GlanceRefresh.soon(appContext)
     }
 
     /**

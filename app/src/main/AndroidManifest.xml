@@ -36,6 +36,22 @@
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.jio.media.jiobeats" />
         <package android:name="com.apple.android.music" />
+        <!-- Food, grocery and ride apps, so the widget's "open" button can open their live order -->
+        <package android:name="in.swiggy.android" />
+        <package android:name="com.application.zomato" />
+        <package android:name="com.zeptoconsumerapp" />
+        <package android:name="com.grofers.customerapp" />
+        <package android:name="com.bigbasket.mobileapp" />
+        <package android:name="com.dunzo.user" />
+        <package android:name="com.done.faasos" />
+        <package android:name="com.dominos" />
+        <package android:name="com.mcdonalds.app" />
+        <package android:name="com.ubercab" />
+        <package android:name="com.olacabs.customer" />
+        <package android:name="com.rapido.passenger" />
+        <package android:name="com.nammayatri" />
+        <package android:name="in.juspay.nammayatri" />
+        <package android:name="com.blablacar" />
     </queries>
 
     <application
@@ -120,6 +136,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mindspace_widget_info" />
         </receiver>
+        <!-- Redraws the widget when its cards change on their own (a meeting starting, sunset). -->
+        <receiver
+            android:name=".widget.GlanceAlarmReceiver"
+            android:exported="false" />
         <receiver
             android:name=".intents.PlaceAlertReceiver"
             android:exported="false" />

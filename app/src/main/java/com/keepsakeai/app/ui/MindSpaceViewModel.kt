@@ -1150,6 +1150,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             val billsDue = withContext(Dispatchers.IO) { fileStatements(scan.statements) }
             // Parcels arriving today or tomorrow, or delivered today.
             deliveries.value = com.keepsakeai.app.capture.Deliveries.current(scan.deliveries, java.time.LocalDate.now())
+            runCatching { com.keepsakeai.app.widget.GlanceSources.saveParcels(app, deliveries.value) }
             if (cardDebits.isNotEmpty() || scan.cardPayments.isNotEmpty() || billsDue > 0) { todos.value = todoStore.all(); reminders.value = reminderStore.all() }
             val cardNote = if (cardTicked > 0) cardPaid?.let { (amt, at) ->
                 val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(at))
