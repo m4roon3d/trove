@@ -112,46 +112,13 @@
         <receiver
             android:name=".widget.MindSpaceWidgetReceiver"
             android:exported="true"
-            android:label="trove Today">
+            android:label="trove">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mindspace_widget_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.CaptureWidgetReceiver"
-            android:exported="true"
-            android:label="trove Capture">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_capture_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.MoneyWidgetReceiver"
-            android:exported="true"
-            android:label="trove Money">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_money_info" />
-        </receiver>
-        <receiver
-            android:name=".widget.ComingUpWidgetReceiver"
-            android:exported="true"
-            android:label="trove Coming up">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_comingup_info" />
         </receiver>
         <receiver
             android:name=".intents.PlaceAlertReceiver"

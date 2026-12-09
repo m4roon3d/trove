@@ -96,7 +96,7 @@ private fun ConfigScreen(initial: WidgetStyle, onSave: (WidgetStyle) -> Unit, on
     ) {
         Column {
             Text("widget", fontSize = Ts.meta, color = c.muted, fontWeight = FontWeight.SemiBold)
-            Text("look and feel", style = MaterialTheme.typography.headlineMedium, color = c.text)
+            Text("trove widget", style = MaterialTheme.typography.headlineMedium, color = c.text)
         }
 
         // Preview over a stand-in wallpaper, so "see-through" actually shows something behind it.
@@ -106,14 +106,26 @@ private fun ConfigScreen(initial: WidgetStyle, onSave: (WidgetStyle) -> Unit, on
                 .padding(Gap.xl),
             contentAlignment = Alignment.Center
         ) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(wc.bg).padding(Gap.l)) {
+            val pal = ThemeStore.palette
+            val a = opacity / 100f
+            val grad = if (light) listOf(pal.primaryDeep, pal.primary, pal.secondary) else listOf(pal.lightBase, pal.tertiaryLight, pal.lightBaseBottom)
+            val ink = if (light) Color.White else pal.inkLight
+            val inkSoft = if (light) Color.White.copy(alpha = 0.82f) else pal.mutedLight
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(grad.map { it.copy(alpha = a) })).padding(Gap.l)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("friday", color = wc.text, fontSize = Ts.lead, fontFamily = Display, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("27 nov", color = wc.soft, fontSize = Ts.meta)
+                    Text("⛅", fontSize = Ts.lead)
+                    Spacer(Modifier.width(Gap.s))
+                    Column(Modifier.weight(1f)) {
+                        Text("26°  Partly cloudy", color = ink, fontSize = Ts.title, fontWeight = FontWeight.Bold)
+                        Text("29° / 18° · Jayanagar", color = inkSoft, fontSize = Ts.meta)
+                    }
+                    Text("◐", color = ink, fontSize = Ts.title)
                 }
                 Spacer(Modifier.height(Gap.s))
-                PreviewLine(wc.accent, "Team sync", "calendar · 11:00 am", wc)
-                PreviewLine(wc.alert, "Electricity bill", "due today · ₹2,340", wc)
+                Text("next up", color = inkSoft, fontSize = Ts.caption)
+                Text("Team sync · 11:00 am", color = ink, fontSize = Ts.body, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(Gap.s))
+                Text("₹1,240 today", color = ink, fontSize = Ts.body, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -136,10 +148,10 @@ private fun ConfigScreen(initial: WidgetStyle, onSave: (WidgetStyle) -> Unit, on
             }
         }
 
-        Option("tint", listOf(WidgetStyle.TINT_THEME to "trove theme", WidgetStyle.TINT_BLACK to "black", WidgetStyle.TINT_WHITE to "white"), tint) { tint = it }
         Option("text", listOf("light" to "light text", "dark" to "dark text"), if (light) "light" else "dark") { light = it == "light" }
         Text(
-            "Light text suits dark wallpapers, dark text suits light ones. Long-press the widget later to change this.",
+            "The widget takes your trove theme's colours. Light text sits on the theme's rich colours; dark text on its soft light ones. " +
+                "Tap ◐ on the widget to change how see-through it is, or long-press it to come back here.",
             fontSize = Ts.meta, color = c.muted
         )
 
