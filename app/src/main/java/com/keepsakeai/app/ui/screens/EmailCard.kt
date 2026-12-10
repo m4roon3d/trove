@@ -232,7 +232,7 @@ private fun ConnectEmailDialog(
                     }
                 }
                 GlassField(
-                    address, { address = it; error = null }, "you@${if (provider == MailProvider.YAHOO) "yahoo.com" else "gmail.com"}",
+                    address, { address = it; error = null }, "you@${when (provider) { MailProvider.YAHOO -> "yahoo.com"; MailProvider.ICLOUD -> "icloud.com"; else -> "gmail.com" }}",
                     Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.AlternateEmail,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )

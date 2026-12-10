@@ -13,6 +13,10 @@ enum class MailProvider(val label: String, val host: String, val port: Int, val 
         "Yahoo", "imap.mail.yahoo.com", 993, "https://login.yahoo.com/account/security",
         "1. Open Yahoo Account Security.\n2. Under External connections, tap Create app password and name it \"trove\".\n3. Paste the code below."
     ),
+    ICLOUD(
+        "iCloud", "imap.mail.me.com", 993, "https://account.apple.com/account/manage",
+        "1. Open your Apple Account and sign in.\n2. Under Sign-In and Security, tap App-Specific Passwords.\n3. Create one named \"trove\" and paste it here.\n\nApp Store and iCloud receipts go to your Apple Account email."
+    ),
     OTHER(
         "Other", "", 993, null,
         "Use your provider's IMAP server and an app password if they offer one."
@@ -24,6 +28,7 @@ enum class MailProvider(val label: String, val host: String, val port: Int, val 
             return when {
                 domain in setOf("gmail.com", "googlemail.com") -> GMAIL
                 domain.startsWith("yahoo.") || domain in setOf("ymail.com", "rocketmail.com") -> YAHOO
+                domain in setOf("icloud.com", "me.com", "mac.com") -> ICLOUD
                 else -> null
             }
         }
