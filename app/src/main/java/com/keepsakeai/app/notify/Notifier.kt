@@ -20,6 +20,7 @@ object Notifier {
     const val REMINDERS = "reminders"
     const val REVIEW = "review"
     const val WEATHER = "weather"
+    const val AGENTS = "agents"
     const val WEATHER_DAILY = "weather_daily"
 
     fun createChannels(context: Context) {
@@ -36,6 +37,9 @@ object Notifier {
         })
         nm.createNotificationChannel(NotificationChannel(WEATHER_DAILY, "Morning weather", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "A short note each morning on the day's weather"
+        })
+        nm.createNotificationChannel(NotificationChannel(AGENTS, "Agent suggestions", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Things trove's agents found or want to do, waiting for your OK"
         })
         nm.createNotificationChannel(NotificationChannel(WEATHER, "Weather alerts", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Rain soon, storms, heavy rain, heat and official IMD / disaster-authority warnings for where you are"

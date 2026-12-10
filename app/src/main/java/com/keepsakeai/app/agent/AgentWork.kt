@@ -1,0 +1,207 @@
+package com.keepsakeai.app.agent
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.keepsakeai.app.MindSpaceApp
+import com.keepsakeai.app.data.local.CaptureSource
+import com.keepsakeai.app.data.preferences.EntityStore
+import com.keepsakeai.app.data.preferences.TodoStore
+import com.keepsakeai.app.notify.Notifier
+import com.keepsakeai.app.people.PeopleNudges
+import com.keepsakeai.app.travel.Trips
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.IsoFields
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** Runs the background agents twice a day, and on events (a share saying "compare", an SMS import). */
+object AgentWork {
+    private const val PERIODIC = "agents_periodic"
+    private const val NOW = "agents_now"
+    private const val DAY = 86_400_000L
+    private val lock = Mutex()
+
+    private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    fun schedule(context: Context) {
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<AgentWorker>(12, TimeUnit.HOURS).setConstraints(constraints).build()
+        )
+    }
+
+    fun runNow(context: Context, only: AgentId? = null) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            NOW + (only?.name ?: ""), ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AgentWorker>().setConstraints(constraints)
+                .setInputData(workDataOf("only" to (only?.name ?: ""))).build()
+        )
+    }
+
+    /** Adds findings to the inbox; runs the safe ones straight away when that agent is trusted. Returns how many are new. */
+    suspend fun propose(app: MindSpaceApp, list: List<AgentAction>): Int {
+        val inbox = AgentInbox(app)
+        var n = 0
+        list.forEach { a ->
+            val added = inbox.propose(a) ?: return@forEach
+            n++
+            if (a.tool in AgentTools.SAFE && inbox.autoApprove(a.agent)) runCatching {
+                val undo = AgentTools.apply(app, added)
+                inbox.update(added.id) { it.copy(status = AgentAction.DONE, undo = undo) }
+            }
+        }
+        return n
+    }
+
+    private fun enough(app: MindSpaceApp, calls: Int) = AgentRunner.budgetLeft(app) >= calls
+
+    suspend fun runAll(app: MindSpaceApp, only: AgentId? = null) = lock.withLock {
+        val inbox = AgentInbox(app)
+        val before = inbox.pending().size
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        fun on(a: AgentId) = (only == null || only == a) && inbox.enabled(a)
+        val memories = runCatching { app.database.dao().getRecentMemories(400) }.getOrDefault(emptyList())
+
+        // Money watchdog: rules only, no AI needed.
+        if (on(AgentId.MONEY)) runCatching {
+            val expenses = app.database.dao().observeAllExpenses().first()
+            propose(app, Watchers.money(expenses, now, zone) + Watchers.receipts(memories, now, zone))
+        }
+
+        // Tidy-up: rules daily, and a written review of the week on Sunday evening.
+        if (on(AgentId.TIDY)) runCatching {
+            if (now - inbox.lastRun("tidy_rules") > 20 * 60 * 60_000L) {
+                propose(app, Watchers.tidy(memories, TodoStore(app).all(), now, zone))
+                inbox.markRun("tidy_rules")
+            }
+            val sundayEvening = today.dayOfWeek == DayOfWeek.SUNDAY && java.time.LocalTime.now(zone).hour >= 17 || today.dayOfWeek == DayOfWeek.MONDAY
+            val week = today.minusDays(if (today.dayOfWeek == DayOfWeek.MONDAY) 1 else 0).let { "${it.year}-${it.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}" }
+            if (sundayEvening && enough(app, 6) && inbox.firstTime("review:$week")) {
+                AgentRunner.run(
+                    app, AgentId.TIDY,
+                    "Write the user's review of this past week: what they saved (search_saved for this week's things), what's coming up next week (upcoming), " +
+                        "money (spending for 7 days) and open to-dos. Keep it short, warm and useful, with 3 things to focus on next week. " +
+                        "Save it with save_note titled \"Your week, ${today.minusDays(6).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}–${today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}\" in collection Reviews.",
+                    maxSteps = 6, keyPrefix = "review:$week",
+                )
+            }
+        }
+
+        // Trip agent: once per trip, up to 10 days before it starts.
+        if (on(AgentId.TRIP)) runCatching {
+            memories.filter { runCatching { Trips.isTrip(it) }.getOrDefault(false) }.forEach { m ->
+                val t = Trips.tripFor(app, m) ?: return@forEach
+                val s = Trips.status(t, today)
+                if (s is Trips.Status.Ahead && s.daysToGo in 1..10 && enough(app, 8) && inbox.firstTime("trip:${m.id}")) {
+                    run {
+                        AgentRunner.run(
+                            app, AgentId.TRIP,
+                            "The user has a trip to ${t.destination}" + (t.start?.let { " from $it" } ?: "") + (t.end?.let { " to $it" } ?: "") +
+                                " (trip card #${m.id}). Get ready for it: read the card, find their bookings and saved places there (search_saved), " +
+                                "check the weather for ${t.destination}, and look at what's already on (upcoming). Then save ONE card \"${t.destination} trip plan\" " +
+                                "with a day-by-day plan using their saved places, a packing list for the weather, and key times. Propose reminders for " +
+                                "web check-in (48 hours before flights), hotel check-in and anything to book or buy, and calendar events for fixed bookings.",
+                            keyPrefix = "trip:${m.id}",
+                        )
+                    }
+                }
+            }
+        }
+
+        // People: gift ideas a week before birthdays.
+        if (on(AgentId.PEOPLE)) runCatching {
+            PeopleNudges.birthdays(EntityStore(app).all(), now, 7).filter { it.daysAway in 1..7 }.forEach { b ->
+                val name = b.entity.name
+                if (enough(app, 6) && inbox.firstTime("bday:${name.lowercase(Locale.ROOT)}:${today.year}")) {
+                    AgentRunner.run(
+                        app, AgentId.PEOPLE,
+                        "$name's birthday is in ${b.daysAway} day${if (b.daysAway > 1) "s" else ""}. Using what the user saved about them (person, search_saved), " +
+                            "suggest 4 thoughtful gift ideas that fit them, with a rough price in ₹ and where to get it. Save them with save_note " +
+                            "titled \"Gift ideas for $name\" in collection People, and propose a to-do to get one, due 2 days before the birthday.",
+                        maxSteps = 6, keyPrefix = "bday:$name:${today.year}",
+                    )
+                }
+            }
+        }
+
+        // Follow-ups: promises in what you wrote or shared lately.
+        if (on(AgentId.FOLLOWUP)) runCatching {
+            val since = inbox.lastRun("followup").takeIf { it > 0 } ?: (now - 2 * DAY)
+            if (now - inbox.lastRun("followup") > 20 * 60 * 60_000L) {
+                val mine = memories.filter {
+                    it.createdAt > since && it.source in setOf(CaptureSource.TEXT_NOTE, CaptureSource.VOICE_MEMO, CaptureSource.SHARE_SHEET, CaptureSource.SCREENSHOT_OCR, CaptureSource.LINK_CAPTURE)
+                }.take(15)
+                if (mine.isNotEmpty() && enough(app, 4)) {
+                    AgentRunner.run(
+                        app, AgentId.FOLLOWUP,
+                        "Look through what the user wrote or saved lately (below) for promises and loose ends: things they said they'd do, " +
+                            "people to call or reply to, things to book, buy or send. Check list_todos and upcoming first so you don't repeat what's there. " +
+                            "For each real one, propose add_todo (with a due date if one was said) or add_reminder for a set time. If there are none, propose nothing.",
+                        background = mine.joinToString("\n\n") { "#${it.id} ${it.title} (${SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(it.createdAt))}): ${it.rawContent.take(500)}" },
+                        maxSteps = 4, keyPrefix = "followup",
+                    )
+                }
+                inbox.markRun("followup")
+            }
+        }
+
+        // Shortlist comparer: when you've saved several places lately, or shared one saying "compare".
+        if (on(AgentId.COMPARE)) runCatching {
+            val places = memories.filter {
+                now - it.createdAt < 14 * DAY && !it.sourceUrl.isNullOrBlank() &&
+                    com.keepsakeai.app.capture.PlaceMedia.looksLikePlace(it.sourceUrl, "${it.title} ${it.aiSummary}")
+            }
+            val asked = memories.any { now - it.createdAt < 2 * DAY && Regex("""\bcompare\b""", RegexOption.IGNORE_CASE).containsMatchIn(it.rawContent) }
+            val sig = places.map { it.id }.sorted().joinToString(",")
+            val prefs = app.getSharedPreferences("agents", Context.MODE_PRIVATE)
+            if ((places.size >= 3 || (asked && places.size >= 2)) && sig != prefs.getString("compare_sig", "") && enough(app, 8)) {
+                prefs.edit().putString("compare_sig", sig).apply()
+                AgentRunner.run(
+                    app, AgentId.COMPARE,
+                    "The user saved these places lately. Group the ones that are alternatives for the same need (same town or area and the same kind: " +
+                        "stays, flats, restaurants…). For each group of 2 or more, read them (get_card, and read_page for details) and save ONE comparison card " +
+                        "per group with save_note: for each option the price, rating, location, highlights and catches, then your pick and why. " +
+                        "Use any notes the user wrote. If none of them are alternatives to each other, propose nothing.",
+                    background = places.joinToString("\n") { "#${it.id} ${it.title} <${it.sourceUrl}> — ${it.aiSummary.take(160)}" },
+                    keyPrefix = "compare:$sig",
+                )
+            }
+        }
+
+        val fresh = inbox.pending().size - before
+        if (fresh > 0) {
+            Notifier.show(
+                app, Notifier.AGENTS, 7601,
+                if (fresh == 1) "trove has a suggestion" else "trove has $fresh suggestions",
+                inbox.pending().take(3).joinToString(" · ") { it.title.take(60) },
+                openTab = "agents",
+            )
+        }
+    }
+}
+
+class AgentWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val only = inputData.getString("only")?.takeIf { it.isNotBlank() }?.let { runCatching { AgentId.valueOf(it) }.getOrNull() }
+        runCatching { AgentWork.runAll(applicationContext as MindSpaceApp, only) }
+        return Result.success()
+    }
+}

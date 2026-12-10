@@ -314,6 +314,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     /** Saves a share with its note; [wantMedia] pulls in the place's photos and videos afterwards. */
     fun saveShareText(share: com.keepsakeai.app.ui.components.PendingShare, note: String, wantMedia: Boolean) {
         val text = share.text ?: return
+        // "compare these" in a note: the shortlist comparer looks once the card is saved.
+        if (Regex("""\bcompare\b""", RegexOption.IGNORE_CASE).containsMatchIn(note)) viewModelScope.launch {
+            kotlinx.coroutines.delay(45_000)
+            com.keepsakeai.app.agent.AgentWork.runNow(app, com.keepsakeai.app.agent.AgentId.COMPARE)
+        }
         val source = if (text.contains("http")) CaptureSource.LINK_CAPTURE else CaptureSource.SHARE_SHEET
         setShareNote(note)
         captureText(text, source, wantMedia = wantMedia || (share.link != null && com.keepsakeai.app.capture.PlaceMedia.noteAsksForMedia(note)))
@@ -977,8 +982,119 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         selectedProviders.value = current
     }
 
+    // ── Agents ─────────────────────────────
+
+    val agentActions = MutableStateFlow<List<com.keepsakeai.app.agent.AgentAction>>(emptyList())
+    val agentRuns = MutableStateFlow<List<com.keepsakeai.app.agent.AgentRun>>(emptyList())
+    val agentsBusy = MutableStateFlow(false)
+    /** What Pilot's agent mode proposed for the last goal. */
+    val pilotProposals = MutableStateFlow<List<com.keepsakeai.app.agent.AgentAction>>(emptyList())
+
+    fun refreshAgents() {
+        val inbox = com.keepsakeai.app.agent.AgentInbox(app)
+        agentActions.value = inbox.all().sortedByDescending { it.createdAt }
+        agentRuns.value = inbox.runs()
+        pilotProposals.value = pilotProposals.value.mapNotNull { p -> inbox.get(p.id) }
+    }
+
+    /** Runs what an agent proposed. [context] is the screen, for actions that open another app. */
+    fun approveAgent(context: android.content.Context, a: com.keepsakeai.app.agent.AgentAction) {
+        viewModelScope.launch {
+            val inbox = com.keepsakeai.app.agent.AgentInbox(app)
+            if (!a.actionable) {
+                inbox.update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.DONE) }
+            } else runCatching { com.keepsakeai.app.agent.AgentTools.apply(context, a) }
+                .onSuccess { undo -> inbox.update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.DONE, undo = undo) } }
+                .onFailure { statusMessage.value = "Couldn't do that: ${it.message?.take(60)}" }
+            todos.value = todoStore.all(); reminders.value = reminderStore.all()
+            refreshAgents()
+            refreshWidget()
+        }
+    }
+
+    /** Approves every waiting action that doesn't need to open another app. */
+    fun approveAllAgents(context: android.content.Context, list: List<com.keepsakeai.app.agent.AgentAction>) {
+        viewModelScope.launch {
+            val inbox = com.keepsakeai.app.agent.AgentInbox(app)
+            var n = 0
+            list.filter { it.status == com.keepsakeai.app.agent.AgentAction.PENDING && it.tool !in com.keepsakeai.app.agent.AgentTools.NEEDS_SCREEN }.forEach { a ->
+                if (!a.actionable) { inbox.update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.DONE) }; return@forEach }
+                runCatching { com.keepsakeai.app.agent.AgentTools.apply(context, a) }
+                    .onSuccess { undo -> n++; inbox.update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.DONE, undo = undo) } }
+            }
+            if (n > 0) statusMessage.value = "Done: $n"
+            todos.value = todoStore.all(); reminders.value = reminderStore.all()
+            refreshAgents()
+            refreshWidget()
+        }
+    }
+
+    fun dismissAgent(a: com.keepsakeai.app.agent.AgentAction) {
+        com.keepsakeai.app.agent.AgentInbox(app).update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.DISMISSED) }
+        refreshAgents()
+    }
+
+    fun undoAgent(context: android.content.Context, a: com.keepsakeai.app.agent.AgentAction) {
+        viewModelScope.launch {
+            runCatching { com.keepsakeai.app.agent.AgentTools.undo(context, a) }
+            com.keepsakeai.app.agent.AgentInbox(app).update(a.id) { it.copy(status = com.keepsakeai.app.agent.AgentAction.UNDONE) }
+            todos.value = todoStore.all(); reminders.value = reminderStore.all()
+            refreshAgents()
+            refreshWidget()
+            statusMessage.value = "Undone"
+        }
+    }
+
+    fun setAgentEnabled(a: com.keepsakeai.app.agent.AgentId, on: Boolean) {
+        com.keepsakeai.app.agent.AgentInbox(app).setEnabled(a, on); refreshAgents()
+    }
+
+    fun setAgentAuto(a: com.keepsakeai.app.agent.AgentId, on: Boolean) {
+        com.keepsakeai.app.agent.AgentInbox(app).setAutoApprove(a, on); refreshAgents()
+    }
+
+    /** Runs the background agents now, here, so you see what they find. */
+    fun runAgentsNow(only: com.keepsakeai.app.agent.AgentId? = null) {
+        if (agentsBusy.value) return
+        viewModelScope.launch {
+            agentsBusy.value = true
+            val before = com.keepsakeai.app.agent.AgentInbox(app).pending().size
+            runCatching { withContext(Dispatchers.IO) { com.keepsakeai.app.agent.AgentWork.runAll(app, only) } }
+            val after = com.keepsakeai.app.agent.AgentInbox(app).pending().size
+            agentsBusy.value = false
+            refreshAgents()
+            statusMessage.value = if (after > before) "${after - before} new suggestion${if (after - before > 1) "s" else ""}" else "Nothing new right now"
+        }
+    }
+
     fun runMindPilot(query: String) {
         if (query.isBlank()) return
+        // Agent mode: Pilot works through the job with trove's tools and proposes what to do.
+        if (agentModeEnabled.value && com.keepsakeai.app.agent.AgentInbox(app).enabled(com.keepsakeai.app.agent.AgentId.PILOT)) {
+            val focus = pilotFocus.value
+            pilotLastQuestion.value = query.trim()
+            viewModelScope.launch {
+                isAskingPilot.value = true
+                pilotProposals.value = emptyList()
+                pilotSources.value = emptyMap()
+                val r = com.keepsakeai.app.agent.AgentRunner.run(
+                    app, com.keepsakeai.app.agent.AgentId.PILOT, query.trim(),
+                    background = focus?.let { "The user is asking about their saved card #${it.id} \"${it.title}\"." }.orEmpty(),
+                    maxSteps = 10, keyPrefix = "pilot:${System.currentTimeMillis()}",
+                )
+                pilotResponses.value = listOf(
+                    com.keepsakeai.app.ai.MindPilotResponse(
+                        com.keepsakeai.app.ai.AiProvider.GEMINI,
+                        r.summary.ifBlank { r.error ?: "I couldn't finish that one." },
+                        isError = r.summary.isBlank() && r.actions.isEmpty(),
+                    )
+                )
+                pilotProposals.value = r.actions
+                refreshAgents()
+                isAskingPilot.value = false
+            }
+            return
+        }
         val focus = pilotFocus.value
         pilotLastQuestion.value = query.trim()
         viewModelScope.launch {
