@@ -103,4 +103,27 @@ class UpiMessageParserTest {
         assertNull(UpiMessageParser.parse("ICICI Bank", "Upcoming Autopay payment to Bharti Airtel Limited of INR 529.82 on 06-Dec-26. view details"))
         assertNull(UpiMessageParser.parse("HDFCBK", "Your AutoPay of Rs 649 for Netflix is scheduled for 08-12-2026 from A/c XX1234"))
     }
+
+    @Test
+    fun autopayAndMandateDebitsCount() {
+        val axis = UpiMessageParser.parse("AXISBK", "INR 1999.00 debited from A/c no. XX0284 on 10-12-26 towards e-mandate for APPLE MEDIA SERVICES. UMRN AXIS70001234. Not you? SMS BLOCK 919951860002")
+        assertNotNull(axis)
+        assertEquals(1999.0, axis!!.amount, 0.01)
+        assertEquals("Apple", axis.merchant)
+        assertEquals("Bills", axis.category)
+
+        val card = UpiMessageParser.parse("HDFCBK", "Rs.1999.00 spent on HDFC Bank Card x1234 at APPLE MEDIA SERVICES on 2026-12-10:10:12:44 via e-mandate.")
+        assertEquals("Apple", card!!.merchant)
+
+        val upi = UpiMessageParser.parse("ICICIB", "Rs 1,999.00 has been debited from your A/c XX029 for UPI Mandate to Apple Services. UPI Ref 634412345678")
+        assertEquals(1999.0, upi!!.amount, 0.01)
+        assertEquals("Apple", upi.merchant)
+    }
+
+    @Test
+    fun mandateSetupIsNotASpend() {
+        assertNull(UpiMessageParser.parse("AXISBK", "Your e-mandate for Rs 1999 in favour of Apple Media Services on A/c XX0284 has been registered successfully. UMRN AXIS70001234"))
+        assertNull(UpiMessageParser.parse("HDFCBK", "UPI Mandate for Rs.1999 to Apple Services set up on A/c XX1234. Ref 634412345678"))
+        assertNull(UpiMessageParser.parse("ICICIB", "Your UPI mandate to Apple Services from A/c XX029 has been revoked."))
+    }
 }
