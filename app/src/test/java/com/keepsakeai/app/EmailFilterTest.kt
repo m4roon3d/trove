@@ -70,6 +70,7 @@ class EmailFilterTest {
     @Test fun providerFromAddress() {
         assertEquals(MailProvider.GMAIL, MailProvider.forAddress("me@gmail.com"))
         assertEquals(MailProvider.YAHOO, MailProvider.forAddress("me@yahoo.co.in"))
+        assertEquals(MailProvider.ICLOUD, MailProvider.forAddress("me@icloud.com"))
         assertEquals(null, MailProvider.forAddress("me@company.com"))
         assertTrue(MailProvider.isMicrosoft("me@hotmail.com"))
         assertFalse(MailProvider.isMicrosoft("me@gmail.com"))

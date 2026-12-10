@@ -35,7 +35,7 @@ data class ParsedCredit(
  */
 object UpiMessageParser {
 
-    private val debitKeywords = listOf("debited", "sent", "paid", "spent", "withdrawn", "txn of", "transferred", "purchase", "payment of")
+    private val debitKeywords = listOf("debited", "sent", "paid", "spent", "withdrawn", "txn of", "transferred", "purchase", "payment of", "deducted", "charged")
     private val moneyIndicators = listOf("upi", "vpa", "gpay", "phonepe", "paytm", "bhim", "ref no", "utr", "rrn", "a/c", "acct", "account", "card", "imps", "neft", "rtgs")
 
     /** Messages that mention money but aren't completed debits. */
@@ -43,7 +43,7 @@ object UpiMessageParser {
         "otp", "one time password", "verification code", "requested", "request from", "collect request",
         "will be debited", "is due", "due on", "due by", "reminder", "cashback", "offer", "win ", "loan",
         "credited to your", "has been credited", "is credited", "received from", "refund", "reversed",
-        "failed", "declined", "unsuccessful", "emi of", "mandate", "autopay set", "pre-approved",
+        "failed", "declined", "unsuccessful", "emi of", "autopay set", "pre-approved",
         // Pre-debit notices: "Upcoming Autopay payment to Bharti Airtel of INR 529.82 on 06-Dec". Not paid yet.
         "upcoming", "scheduled for", "is scheduled", "will be paid", "to be debited", "pre-debit", "predebit"
     )
@@ -66,6 +66,8 @@ object UpiMessageParser {
 
     // Payee patterns, most specific first.
     private val payeePatterns = listOf(
+        // Autopay / e-mandate / standing instruction debits: "towards e-mandate for APPLE MEDIA SERVICES", "SI to Netflix"
+        Regex("""(?:mandate|\bsi\b|standing instruction|autopay|auto[- ]?debit|recurring (?:payment|txn|transaction))\s+(?:for|to|of|towards|with|in favou?r of)\s+([A-Za-z0-9 .&'_*-]{2,40}?)(?=\s+(?:on|via|ref\w*|umrn|utr|upi|from|using|at|thru|through|is|has|was|of)\b|[.,;\n(]|$)""", RegexOption.IGNORE_CASE),
         // ICICI: "...; COFFEE DAY credited. UPI:..."
         Regex(""";\s*([A-Za-z0-9 .&'@_-]{2,40}?)\s+credited""", RegexOption.IGNORE_CASE),
         // SBI/Axis: "Info: UPI/P2M/123456/SWIGGY" or "UPI/DR/1234/NAME/BANK"
@@ -81,6 +83,7 @@ object UpiMessageParser {
         if (debitKeywords.none { it in lower } && !debitInr.containsMatchIn(lower)) return null
         if (!looksLikeMoney(lower, sender)) return null
         if (ignoreKeywords.any { it in lower }) return null
+        if (mandateNotice(lower)) return null
 
         val core = cutTail(body)
         val amount = debitAmount(core) ?: debitAmount(body)
@@ -97,7 +100,7 @@ object UpiMessageParser {
         val merchant = when {
             cardBill -> "Credit card bill" + (accountsInMsg.getOrNull(1)?.let { " XX$it" } ?: "")
             // Some card alerts say "at Merchant YouTube": keep just the name.
-            else -> payee?.replace(Regex("""^(?i)merchant\s+"""), "")?.ifBlank { null } ?: fallbackMerchant(channel, bank)
+            else -> payee?.replace(Regex("""^(?i)merchant\s+"""), "")?.ifBlank { null }?.let { brand(it) } ?: fallbackMerchant(channel, bank)
         }
 
         return ParsedUpiTransaction(
@@ -136,6 +139,28 @@ object UpiMessageParser {
         val card = Regex("""(?:card|ending|xx|\*{2,})\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?(?:x+|\*+)?\s*([0-9]{4})\b""", RegexOption.IGNORE_CASE).find(core)?.groupValues?.get(1)
         return CardPayment(amount, card)
     }
+
+    private val mandateWords = Regex("""\bmandate\b|e-mandate|\bsi\b|standing instruction|autopay|auto[- ]?debit""")
+    private val mandateSetup = Regex("""\b(registered|registration|created|set ?up|activated|approved|revoked|cancel+ed|paused|modified|updated|will|upcoming|scheduled|due)\b""")
+    private val doneDebit = Regex("""\b(debited|deducted|charged|spent|paid|executed|processed successfully|successfully processed|has been processed|txn of|debit of|debit inr)\b""")
+
+    /**
+     * A mandate message that isn't money leaving: "Mandate registered for Apple", "AutoPay set up", "SI revoked".
+     * A mandate that was actually charged ("INR 1999 debited ... towards e-mandate for Apple Media Services") counts.
+     */
+    private fun mandateNotice(lower: String): Boolean {
+        if (!mandateWords.containsMatchIn(lower)) return false
+        return !doneDebit.containsMatchIn(lower) || (mandateSetup.containsMatchIn(lower) && !Regex("""\b(has been|was|is) (debited|deducted|charged)|\bdebited (from|by|for|with)\b""").containsMatchIn(lower))
+    }
+
+    /** One name for the same brand, however the bank spells it. */
+    private val brands = listOf(
+        Regex("""^(apple\b.*|itunes.*|app ?store.*)$""", RegexOption.IGNORE_CASE) to "Apple",
+        Regex("""^(google ?play.*|google \*.*|googleplay.*)$""", RegexOption.IGNORE_CASE) to "Google Play",
+        Regex("""^(anthropic.*|claude.*)$""", RegexOption.IGNORE_CASE) to "Claude",
+        Regex("""^(openai.*|chatgpt.*)$""", RegexOption.IGNORE_CASE) to "ChatGPT",
+    )
+    private fun brand(name: String): String = brands.firstOrNull { it.first.matches(name.trim()) }?.second ?: name
 
     /** ICICI writes "Acc XX029", which none of the longer markers above (acct, account) contain. */
     private val shortAccount = Regex("""\bacc\b""")
@@ -254,6 +279,7 @@ object UpiMessageParser {
             has(listOf("bescom", "airtel", "jio", "vodafone", "act fibernet", "electricity", "broadband", "recharge", "bill", "bbps", "gas", "water", "insurance", "lic")) -> "Bills"
             has(listOf("apollo", "pharmacy", "medplus", "hospital", "clinic", "1mg", "pharmeasy", "netmeds", "diagnostic", "lab")) -> "Health"
             has(listOf("netflix", "spotify", "hotstar", "prime video", "bookmyshow", "pvr", "inox", "youtube")) -> "Entertainment"
+            has(listOf("apple", "google play", "claude", "anthropic", "chatgpt", "openai", "icloud", "microsoft", "adobe", "notion", "github", "subscription")) -> "Bills"
             else -> "Other"
         }
     }
