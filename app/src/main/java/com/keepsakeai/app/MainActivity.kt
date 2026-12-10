@@ -387,6 +387,7 @@ class MainActivity : FragmentActivity() {
             "camera" -> { requestedTab.intValue = TAB_SNAPSAKE; viewModel.autoCamera.value = true }
             "journal" -> { requestedTab.intValue = TAB_HOME; viewModel.overlay.value = OVERLAY_JOURNAL }
             "pilot" -> requestedTab.intValue = TAB_PILOT
+            "agents" -> { requestedTab.intValue = TAB_HOME; viewModel.hubRequest.value = "AGENTS" }
             "spend" -> requestedTab.intValue = TAB_SPEND
             "settings" -> requestedTab.intValue = TAB_SETTINGS
         }

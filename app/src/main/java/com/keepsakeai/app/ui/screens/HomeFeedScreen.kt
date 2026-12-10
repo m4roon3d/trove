@@ -256,7 +256,8 @@ fun HomeFeedScreen(
 
         if (!searching) {
             item(span = StaggeredGridItemSpan.FullLine) {
-                HubPills(hubView, openTodos, entities.count { !it.hidden }, facts.size, com.keepsakeai.app.expiry.Expiries.list(reminders, System.currentTimeMillis()).size, reviewPending.size) { hubView = it }
+                val agentPending = viewModel.agentActions.collectAsState().value.count { it.status == com.keepsakeai.app.agent.AgentAction.PENDING }
+                HubPills(hubView, openTodos, entities.count { !it.hidden }, facts.size, com.keepsakeai.app.expiry.Expiries.list(reminders, System.currentTimeMillis()).size, reviewPending.size, agentPending) { hubView = it }
             }
         }
         if (!searching && hubView != HubView.KEEPSAKES) {
@@ -300,6 +301,7 @@ fun HomeFeedScreen(
                 )
                 HubView.IMPORTS -> importItems(allMemories, onOpen = { viewModel.openMemory(it) })
                 HubView.PHONE -> phoneItems(viewModel)
+                HubView.AGENTS -> agentItems(viewModel)
                 HubView.THREADS -> threadItems(allMemories, onAsk = { q -> viewModel.pilotDraft.value = q; onOpenPilot() }, onOpen = { viewModel.openMemory(it) })
                 else -> {}
             }
@@ -414,6 +416,10 @@ fun HomeFeedScreen(
                         notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                     } else viewModel.scheduleReminder(r)
                 }, onDismiss = { viewModel.dismissReminder(r) })
+            }
+            // What the agents found, when they have something.
+            item(key = "agents_home", span = StaggeredGridItemSpan.FullLine) {
+                AgentsHomeCard(viewModel, onOpen = { hubView = HubView.AGENTS }, modifier = Modifier.animateItem())
             }
             // A clear way into the phone hub (the "on phone" chip stays too).
             item(key = "phone_explore", span = StaggeredGridItemSpan.FullLine) {

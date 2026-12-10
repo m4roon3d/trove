@@ -92,6 +92,7 @@ fun MindPilotScreen(
     val place by viewModel.currentPlace.collectAsState()
     val sources by viewModel.pilotSources.collectAsState()
     val focus by viewModel.pilotFocus.collectAsState()
+    val proposals by viewModel.pilotProposals.collectAsState()
     var attachFor by remember { mutableStateOf<com.keepsakeai.app.ai.MindPilotResponse?>(null) }
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -377,6 +378,22 @@ fun MindPilotScreen(
                 }
             }
         }
+
+        // Agent mode: what Pilot proposes to do, each with approve.
+        if (proposals.isNotEmpty() && !isAsking) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = c.muted, modifier = Modifier.weight(1f))
+                    if (proposals.count { it.status == com.keepsakeai.app.agent.AgentAction.PENDING && it.tool !in com.keepsakeai.app.agent.AgentTools.NEEDS_SCREEN } > 1) {
+                        GlassButton("approve all", onClick = { viewModel.approveAllAgents(context, proposals) })
+                    }
+                }
+            }
+            items(proposals, key = { "prop" + it.id }) { a ->
+                AgentActionCard(a, { viewModel.approveAgent(context, a) }, { viewModel.dismissAgent(a) }, { viewModel.undoAgent(context, a) })
+            }
+        }
+
     }
     attachFor?.let { resp ->
         AttachToCardDialog(viewModel, onPick = { id -> viewModel.addPilotAnswerToCard(resp, id); attachFor = null }, onDismiss = { attachFor = null })

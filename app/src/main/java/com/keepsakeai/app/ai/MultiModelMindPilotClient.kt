@@ -407,6 +407,18 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         }.awaitAll()
     }
 
+    /** A short web-searched answer, for agents. Null without a key or on error. */
+    suspend fun webAnswer(question: String): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val r = callGemini(key, "Answer briefly and factually, with numbers and names where useful. Say if you couldn't find it.\n\n$question", grounded = true, feature = "agent web search")
+        if (r.isError) null else r.content
+    }
+
+    /** The Gemini model that last answered, so agents start with a working one. */
+    fun currentGeminiModel(): String? = workingGeminiModel
+    fun geminiModels(): List<String> = listOfNotNull(workingGeminiModel) + geminiModelCandidates.filter { it != workingGeminiModel }
+
     /**
      * Google retires Gemini model IDs regularly, so try a list of candidates and
      * remember whichever one answers. If Google's 404 names a replacement model,

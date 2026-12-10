@@ -41,6 +41,7 @@ class MindSpaceApp : Application() {
         runCatching { com.keepsakeai.app.worker.PhoneIndexWorker.schedule(this) }
         runCatching { if (com.keepsakeai.app.weather.WeatherRepo.alertsOn(this)) com.keepsakeai.app.worker.WeatherAlertWorker.schedule(this) }
         runCatching { com.keepsakeai.app.worker.WeatherSummaryWorker.schedule(this) }
+        runCatching { com.keepsakeai.app.agent.AgentWork.schedule(this) }
         com.keepsakeai.app.notify.Notifier.createChannels(this)
         database = MindSpaceDatabase.getInstance(this)
         apiKeyStore = ApiKeyStore(this)
