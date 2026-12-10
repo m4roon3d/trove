@@ -40,8 +40,10 @@ object AgentTools {
     private fun fn(name: String, description: String, props: Map<String, Pair<String, String>>, required: List<String> = emptyList()): JSONObject {
         val p = JSONObject()
         props.forEach { (k, v) -> p.put(k, JSONObject().put("type", v.first).put("description", v.second)) }
-        return JSONObject().put("name", name).put("description", description)
-            .put("parameters", JSONObject().put("type", "object").put("properties", p).put("required", JSONArray(required)))
+        val o = JSONObject().put("name", name).put("description", description)
+        // Gemini rejects an object schema with no properties, so tools without inputs have no parameters at all.
+        if (props.isNotEmpty()) o.put("parameters", JSONObject().put("type", "object").put("properties", p).apply { if (required.isNotEmpty()) put("required", JSONArray(required)) })
+        return o
     }
 
     /** Gemini function declarations. */
