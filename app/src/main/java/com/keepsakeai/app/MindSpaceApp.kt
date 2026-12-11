@@ -80,4 +80,14 @@ class MindSpaceApp : Application() {
             request
         )
     }
+
+    /** Out of sight: let go of cached pictures so Android is less likely to clear trove out of memory. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) runCatching {
+            val loader = coil.Coil.imageLoader(this)
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) loader.memoryCache?.clear()
+            else loader.memoryCache?.trimMemory(level)
+        }
+    }
 }

@@ -45,7 +45,7 @@ object CrashReporter {
             val prefs = context.getSharedPreferences("crash_reporter", Context.MODE_PRIVATE)
             if (last.timestamp <= prefs.getLong("seen_exit", 0L)) return null
             prefs.edit().putLong("seen_exit", last.timestamp).apply()
-            val why = exitReason(last.reason, last.description) ?: return null
+            val why = exitReason(last.reason, last.description, last.importance) ?: return null
             buildString {
                 appendLine("trove crash report (recorded by Android)")
                 appendLine("When: " + SimpleDateFormat("d MMM yyyy, h:mm:ss a", Locale.ENGLISH).format(Date(last.timestamp)))
@@ -61,12 +61,17 @@ object CrashReporter {
         }.getOrNull()
     }
 
-    /** A plain description of an exit worth reporting, or null for ordinary ones (you closed it, an update). */
-    fun exitReason(reason: Int, description: String?): String? = when {
+    /**
+     * A plain description of an exit worth reporting, or null for ordinary ones (you closed it, an update, or Android
+     * clearing trove out of the background to make room, which every app goes through and loses nothing).
+     * [importance] is how visible trove was (100 on screen, 200 visible, 400 and up in the background).
+     */
+    fun exitReason(reason: Int, description: String?, importance: Int = 100): String? = when {
         description?.contains("MemoryLimiter", ignoreCase = true) == true -> "closed by Android's memory limiter (using too much memory)"
         reason == 6 -> "not responding (ANR)" // ApplicationExitInfo.REASON_ANR
         reason == 5 -> "crashed in native code" // REASON_CRASH_NATIVE
-        reason == 3 -> "closed because the phone ran low on memory" // REASON_LOW_MEMORY
+        reason == 3 && importance > 200 -> null // REASON_LOW_MEMORY while in the background: routine
+        reason == 3 -> "closed because the phone ran low on memory while you were using it" // REASON_LOW_MEMORY
         reason == 9 -> "closed for using too many resources" // REASON_EXCESSIVE_RESOURCE_USAGE
         reason == 7 -> "failed to start" // REASON_INITIALIZATION_FAILURE
         else -> null
