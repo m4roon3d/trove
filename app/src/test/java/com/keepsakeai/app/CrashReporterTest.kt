@@ -25,5 +25,7 @@ class CrashReporterTest {
         assertTrue(CrashReporter.exitReason(5, null)!!.contains("native"))
         assertTrue(CrashReporter.exitReason(10, "user swiped away") == null) // REASON_USER_REQUESTED
         assertTrue(CrashReporter.exitReason(4, null) == null)              // REASON_CRASH: our own handler has it
+        assertTrue(CrashReporter.exitReason(3, "low memory", importance = 400) == null) // cleared from the background
+        assertTrue(CrashReporter.exitReason(3, "low memory", importance = 100)!!.contains("while you were using it"))
     }
 }
