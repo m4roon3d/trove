@@ -39,6 +39,7 @@ class MindSpaceApp : Application() {
         com.keepsakeai.app.worker.TripDayWorker.schedule(this)
         runCatching { com.keepsakeai.app.worker.PlaylistWorker.schedule(this) }
         runCatching { com.keepsakeai.app.worker.EmbedIndexWorker.schedule(this) }
+        runCatching { com.keepsakeai.app.worker.NudgeRouterWorker.schedule(this) }
         runCatching { com.keepsakeai.app.worker.PhoneIndexWorker.schedule(this) }
         runCatching { if (com.keepsakeai.app.weather.WeatherRepo.alertsOn(this)) com.keepsakeai.app.worker.WeatherAlertWorker.schedule(this) }
         runCatching { com.keepsakeai.app.worker.WeatherSummaryWorker.schedule(this) }
