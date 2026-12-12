@@ -46,6 +46,12 @@ class MindSpaceApp : Application() {
         database = MindSpaceDatabase.getInstance(this)
         apiKeyStore = ApiKeyStore(this)
         mindPilotClient = MultiModelMindPilotClient(apiKeyStore).also { client ->
+            client.mapsEnabled = { com.keepsakeai.app.ai.KeyCheck.mapsOn(this) }
+            client.here = {
+                val lat = com.keepsakeai.app.ui.theme.ThemeStore.lat
+                val lng = com.keepsakeai.app.ui.theme.ThemeStore.lng
+                if (lat != null && lng != null) lat to lng else null
+            }
             // AI activity log: record every outgoing call.
             client.auditSink = { provider, feature, prompt ->
                 appScope.launch {

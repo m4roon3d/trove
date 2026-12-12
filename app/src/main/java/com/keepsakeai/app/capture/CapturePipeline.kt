@@ -62,7 +62,7 @@ class CapturePipeline(private val app: MindSpaceApp) {
 
         // Let Gemini see the photo too (Tamil text, handwriting, posters), not just on-device OCR.
         val jpeg = aiImage ?: photoUri?.let { p -> withContext(Dispatchers.IO) { ImagePrep.jpegForAi(app, Uri.parse(p)) } }
-        val analyzed = app.mindPilotClient.analyzeCapture(withMeta, jpeg, fullHint, grounded = placeHint != null)
+        val analyzed = app.mindPilotClient.analyzeCapture(withMeta, jpeg, fullHint, grounded = placeHint != null, at = spotOf(tag).takeIf { placeHint != null })
         if (skipIfNotWorthKeeping) {
             // Background sources need the AI's judgement: without it (no key, rate limit) try again later.
             if ("local-capture" in analyzed.tags) return Saved(null, analyzed, 0, false, aiFailed = true)
@@ -193,6 +193,8 @@ class CapturePipeline(private val app: MindSpaceApp) {
         return t
     }
 
+    private fun spotOf(tag: GeoTag?): Pair<Double, Double>? = tag?.takeIf { it.hasLocation }?.let { it.lat!! to it.lng!! }
+
     /** Reuse an existing thread name when the AI words it slightly differently. */
     private suspend fun matchThread(name: String): String {
         val existing = dao.getRecentMemories(300).map { it.threadKey }.distinct()
@@ -204,7 +206,7 @@ class CapturePipeline(private val app: MindSpaceApp) {
     companion object {
         const val EMAIL_METHOD = "Email"
         private val PLACE_HINT = """
-            The capture has the GPS location where it was taken (see "Location:"). Use Google Search to work out the specific
+            The capture has the GPS location where it was taken (see "Location:"). Use Google Maps (or Google Search) to work out the specific
             restaurant, café, shop or venue at or right next to those coordinates, especially when it shows food, drinks, a menu,
             a bill or a storefront. Name it in the title and summary (say "likely" if you aren't sure), name the dish or item if
             you can recognise it, and add the venue as an entity of type "place" with a note like "had filter coffee here".

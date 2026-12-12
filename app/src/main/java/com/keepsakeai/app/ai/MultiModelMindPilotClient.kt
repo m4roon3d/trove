@@ -27,11 +27,17 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
+    /** Whether the key can use Grounding with Google Maps (set from the Settings key check). */
+    var mapsEnabled: () -> Boolean = { false }
+
+    /** Where the phone roughly is, to steer Maps answers. */
+    var here: () -> Pair<Double, Double>? = { null }
+
     /**
      * Analyzes any captured text, OCR screenshot, or voice transcript.
      * Falls back to deterministic local heuristics if no API key is configured.
      */
-    suspend fun analyzeCapture(rawText: String, imageJpeg: ByteArray? = null, hint: String? = null, grounded: Boolean = false): AnalyzedCapture = withContext(Dispatchers.IO) {
+    suspend fun analyzeCapture(rawText: String, imageJpeg: ByteArray? = null, hint: String? = null, grounded: Boolean = false, at: Pair<Double, Double>? = null): AnalyzedCapture = withContext(Dispatchers.IO) {
         val geminiKey = keyStore.geminiKey
         if (geminiKey.isNotBlank()) {
             val now = java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
@@ -76,7 +82,8 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                 hint != null -> "read email"
                 else -> "sort capture"
             }
-            var result = callGemini(geminiKey, prompt, grounded = grounded, feature = feature, imageJpeg = imageJpeg)
+            val maps = grounded && at != null && mapsEnabled()
+            var result = callGemini(geminiKey, prompt, grounded = grounded, feature = feature, imageJpeg = imageJpeg, maps = maps, latLng = at)
             // Search grounding isn't available on every model: fall back to a plain read.
             if (grounded && (result.isError || parseAnalyzedJson(result.content, rawText) == null)) {
                 result = callGemini(geminiKey, prompt, feature = "sort capture", imageJpeg = imageJpeg)
@@ -390,7 +397,13 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                     AiProvider.GEMINI -> {
                         val key = keyStore.geminiKey
                         if (key.isBlank()) localFallbackResponse(provider, query, memories, agentMode)
-                        else callGemini(key, fullPrompt, grounded = true)
+                        else {
+                            val maps = mapsEnabled()
+                            callGemini(
+                                key, if (maps) MAPS_PILOT_RULE + "\n\n" + fullPrompt else fullPrompt,
+                                grounded = true, maps = maps, latLng = here(), placeSources = true
+                            )
+                        }
                     }
                     AiProvider.OPENAI -> {
                         val key = keyStore.openAiKey
@@ -435,6 +448,12 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         "gemini-2.5-flash"
     )
 
+    private val MAPS_PILOT_RULE = """
+        You can use Google Maps. For any restaurant, café, shop, venue, attraction or stay, check Google Maps for live facts:
+        whether it is open now and today's hours, rating, price level and the area it's in, and say these plainly.
+        For "near me" or "nearby", use the user's location. Prefer places with good ratings, and say if something is closed.
+    """.trimIndent()
+
     /** Every outgoing AI call is reported here (provider, feature, prompt) for the activity log. */
     var auditSink: ((provider: String, feature: String, prompt: String) -> Unit)? = null
 
@@ -449,8 +468,11 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         feature: String = "ask pilot",
         imageJpeg: ByteArray? = null,
         audio: ByteArray? = null,
+        maps: Boolean = false,
+        latLng: Pair<Double, Double>? = null,
+        placeSources: Boolean = false,
     ): MindPilotResponse {
-        audit("Gemini", feature + (if (grounded) " + web search" else "") + (if (imageJpeg != null) " + photo" else "") + (if (audio != null) " + audio" else ""), prompt)
+        audit("Gemini", feature + (if (grounded) " + web search" else "") + (if (maps) " + Google Maps" else "") + (if (imageJpeg != null) " + photo" else "") + (if (audio != null) " + audio" else ""), prompt)
         val parts = JSONArray()
         listOfNotNull(imageJpeg?.let { "image/jpeg" to it }, audio?.let { "audio/mp4" to it }).forEach { (mime, bytes) ->
             parts.put(
@@ -462,9 +484,17 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         }
         parts.put(JSONObject().put("text", prompt))
         val bodyObj = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-        if (grounded) {
-            // Live Google Search grounding: weather, news, places.
-            bodyObj.put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+        val tools = JSONArray()
+        // Live Google Search grounding: weather, news, places.
+        if (grounded) tools.put(JSONObject().put("google_search", JSONObject()))
+        // Google Maps grounding: venues, hours, open now, ratings (paid keys).
+        if (maps) tools.put(JSONObject().put("google_maps", JSONObject()))
+        if (tools.length() > 0) bodyObj.put("tools", tools)
+        if (maps && latLng != null) {
+            bodyObj.put(
+                "toolConfig",
+                JSONObject().put("retrievalConfig", JSONObject().put("latLng", JSONObject().put("latitude", latLng.first).put("longitude", latLng.second)))
+            )
         }
         val bodyJson = bodyObj.toString()
 
@@ -493,12 +523,13 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                         return@use null
                     }
                     if (!resp.isSuccessful) {
+                        // Maps refused (model or region): keep web search and try again without it.
+                        if (maps && resp.code in setOf(400, 403)) return callGemini(apiKey, prompt, grounded = grounded, feature = feature, imageJpeg = imageJpeg, audio = audio, placeSources = placeSources)
                         if (grounded && resp.code == 400) return callGemini(apiKey, prompt, grounded = false, feature = feature, imageJpeg = imageJpeg, audio = audio)
                         return MindPilotResponse(AiProvider.GEMINI, "Gemini error (${resp.code}): $raw", isError = true)
                     }
-                    val parts = JSONObject(raw)
-                        .getJSONArray("candidates")
-                        .getJSONObject(0)
+                    val candidate = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
+                    val parts = candidate
                         .getJSONObject("content")
                         .getJSONArray("parts")
                     val text = buildString {
@@ -509,7 +540,8 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
                         }
                     }
                     workingGeminiModel = model
-                    MindPilotResponse(AiProvider.GEMINI, text.trim())
+                    val sources = if (placeSources) MapsSources.line(MapsSources.places(candidate)) else ""
+                    MindPilotResponse(AiProvider.GEMINI, text.trim() + sources)
                 }
             }.getOrElse {
                 // A web search that ran out of time: answer once more without it, which is much quicker.
