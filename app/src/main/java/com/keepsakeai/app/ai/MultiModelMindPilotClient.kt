@@ -428,6 +428,23 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         if (r.isError) null else r.content
     }
 
+    /**
+     * A Google Maps lookup for agents: real places with rating, price, hours and closed days, ending with the
+     * Maps places used. Falls back to web search when the key has no Maps. Null without a key or on error.
+     */
+    suspend fun mapsAnswer(question: String, near: Pair<Double, Double>? = null): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val maps = mapsEnabled()
+        val r = callGemini(
+            key,
+            "Use Google Maps. For each place give its name, area, rating, rough price (per night for stays, per person for food), " +
+                "today's and weekly opening hours with any closed days, and one line on why it fits. Be brief and factual.\n\n$question",
+            grounded = true, feature = "agent maps search", maps = maps, latLng = near, placeSources = true
+        )
+        if (r.isError) null else r.content
+    }
+
     /** The Gemini model that last answered, so agents start with a working one. */
     fun currentGeminiModel(): String? = workingGeminiModel
     fun geminiModels(): List<String> = listOfNotNull(workingGeminiModel) + geminiModelCandidates.filter { it != workingGeminiModel }
