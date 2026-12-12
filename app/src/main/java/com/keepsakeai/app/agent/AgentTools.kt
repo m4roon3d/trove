@@ -92,7 +92,7 @@ object AgentTools {
         runCatching {
             when (name) {
                 "search_saved" -> {
-                    val all = app.database.dao().getRecentMemories(400)
+                    val all = app.database.dao().getRecentMemories(1500)
                     val q = a.optString("query")
                     val ranked = app.vectorSearch.rankMemories(q, all, topK = a.optInt("limit", 8).coerceIn(1, 15)).map { it.memory }
                     val words = q.lowercase(Locale.ROOT).split(Regex("\\W+")).filter { it.length > 3 }

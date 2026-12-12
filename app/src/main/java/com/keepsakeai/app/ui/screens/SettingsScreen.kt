@@ -522,6 +522,7 @@ private fun KeyCheckPanel(store: ApiKeyStore, changed: Int) {
                 context, store.geminiKey, app.mindPilotClient.geminiModels(), ThemeStore.lat, ThemeStore.lng
             )
             checking = false
+            if (result?.embeddings == true) com.keepsakeai.app.worker.EmbedIndexWorker.schedule(context)
         }
     }
 
@@ -554,6 +555,8 @@ private fun KeyCheckPanel(store: ApiKeyStore, changed: Int) {
                 when {
                     checking -> "Checking your key…"
                     r == null -> "Not checked yet"
+                    r.embeddings && com.keepsakeai.app.worker.EmbedIndexWorker.left(context) > 0 ->
+                        "Indexing ${com.keepsakeai.app.worker.EmbedIndexWorker.left(context)} cards for smart search…"
                     else -> "Checked " + android.text.format.DateUtils.getRelativeTimeSpanString(
                         r.checkedAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
                     ).toString().lowercase() + (r.model?.let { " · $it" } ?: "")

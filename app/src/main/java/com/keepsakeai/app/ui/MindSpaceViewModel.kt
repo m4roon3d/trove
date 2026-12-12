@@ -98,7 +98,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val all = dao.getRecentMemories(400).filter { it.id != m.id }
         val sameThread = all.filter { m.threadKey.isNotBlank() && m.threadKey != "General" && it.threadKey == m.threadKey }.take(4)
         val similar = app.vectorSearch.rankMemories("${m.title} ${m.aiSummary} ${m.tagsCsv.replace(',', ' ')}", all, topK = 8)
-            .filter { it.similarity > 0.2f }.map { it.memory }
+            .filter { it.similarity > app.vectorSearch.relatedThreshold() }.map { it.memory }
         return (sameThread + similar).distinctBy { it.id }.take(6)
     }
 
@@ -279,7 +279,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             // "yesterday", "today", "this week" narrow the search to that stretch of time, imports included.
             val (window, rest) = com.keepsakeai.app.feed.DateWindows.detect(query)
             if (window == null) {
-                val all = dao.getRecentMemories(200)
+                val all = dao.getRecentMemories(3000)
                 semanticResults.value = app.vectorSearch.rankMemories(query, all, topK = 10)
             } else {
                 val r = com.keepsakeai.app.feed.DateWindows.range(window, System.currentTimeMillis())
@@ -1100,7 +1100,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             isAskingPilot.value = true
             val ranked = if (useMemoryContext.value) {
-                val all = dao.getRecentMemories(100)
+                val all = dao.getRecentMemories(1500)
                 val topSemantic = app.vectorSearch.rankMemories(query, all, topK = 8).map { it.memory }
                 topSemantic.ifEmpty { all.take(10) }
             } else {
