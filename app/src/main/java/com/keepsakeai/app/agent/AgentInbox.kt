@@ -12,6 +12,7 @@ enum class AgentId(val label: String, val emoji: String, val about: String) {
     TRIP("Trip agent", "🧳", "Before a trip: plan, weather, packing, check-in reminders, saved places there."),
     FOLLOWUP("Follow-ups", "🔁", "Promises in your notes (\"call him Friday\") turned into to-dos."),
     PEOPLE("People", "🎂", "Gift ideas before birthdays, from what you've saved about them."),
+    LOOKOUT("Look-out", "🔭", "Weekly web check on your lists: release dates, price drops on things you want, subscription price rises."),
     TIDY("Weekly tidy-up", "🧹", "Duplicates, poor titles, stale to-dos, and a short review of your week."),
 }
 

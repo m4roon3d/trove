@@ -173,6 +173,9 @@ object AgentWork {
             }
         }
 
+        // Look-out: once a week, one web-searched call for release dates, price drops and subscription prices.
+        if (on(AgentId.LOOKOUT)) runCatching { LookOut.run(app, force = only == AgentId.LOOKOUT) }
+
         // Shortlist comparer: when you've saved several places lately, or shared one saying "compare".
         if (on(AgentId.COMPARE)) runCatching {
             val places = memories.filter {

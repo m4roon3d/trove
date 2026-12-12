@@ -420,6 +420,14 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
         }.awaitAll()
     }
 
+    /** A web-searched answer to [prompt] as written (e.g. asking for JSON). Null without a key or on error. */
+    suspend fun webAnswerRaw(prompt: String, feature: String): String? = withContext(Dispatchers.IO) {
+        val key = keyStore.geminiKey
+        if (key.isBlank()) return@withContext null
+        val r = callGemini(key, prompt, grounded = true, feature = feature)
+        if (r.isError) null else r.content
+    }
+
     /** A short web-searched answer, for agents. Null without a key or on error. */
     suspend fun webAnswer(question: String): String? = withContext(Dispatchers.IO) {
         val key = keyStore.geminiKey
