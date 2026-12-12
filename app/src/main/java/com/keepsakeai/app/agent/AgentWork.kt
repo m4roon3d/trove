@@ -69,6 +69,11 @@ object AgentWork {
         return n
     }
 
+    private val TRIP_STAYS_RULE =
+        "Add a **Where to stay** section: each stay on its own bullet as [[stay: Name, Town | check-in | nights]] (dates as " +
+            "YYYY-MM-DD from the trip, nights as a number) followed by the area, rating and price per night in INR, then " +
+            "[[stays: Town | check-in | nights]] on its own line. Never write booking URLs yourself."
+
     private fun enough(app: MindSpaceApp, calls: Int) = AgentRunner.budgetLeft(app) >= calls
 
     suspend fun runAll(app: MindSpaceApp, only: AgentId? = null) = lock.withLock {
@@ -110,7 +115,8 @@ object AgentWork {
             memories.filter { runCatching { Trips.isTrip(it) }.getOrDefault(false) }.forEach { m ->
                 val t = Trips.tripFor(app, m) ?: return@forEach
                 val s = Trips.status(t, today)
-                if (s is Trips.Status.Ahead && s.daysToGo in 1..10 && enough(app, 8) && inbox.firstTime("trip:${m.id}")) {
+                // "tripv2": trips already planned once get one more plan with live stays and opening days.
+                if (s is Trips.Status.Ahead && s.daysToGo in 1..10 && enough(app, 10) && inbox.firstTime("tripv2:${m.id}")) {
                     run {
                         AgentRunner.run(
                             app, AgentId.TRIP,
@@ -118,7 +124,11 @@ object AgentWork {
                                 " (trip card #${m.id}). Get ready for it: read the card, find their bookings and saved places there (search_saved), " +
                                 "check the weather for ${t.destination}, and look at what's already on (upcoming). Then save ONE card \"${t.destination} trip plan\" " +
                                 "with a day-by-day plan using their saved places, a packing list for the weather, and key times. Propose reminders for " +
-                                "web check-in (48 hours before flights), hotel check-in and anything to book or buy, and calendar events for fixed bookings.",
+                                "web check-in (48 hours before flights), hotel check-in and anything to book or buy, and calendar events for fixed bookings. " +
+                                "Use maps_search to check each day's places are open on that weekday (swap any that are closed and say so), and unless " +
+                                "a stay is already booked, find 3-5 well-rated stays near where the days are spent. " + TRIP_STAYS_RULE +
+                                " Keep the \"Places from Google Maps\" line from maps_search at the end of the note.",
+                            maxSteps = 10,
                             keyPrefix = "trip:${m.id}",
                         )
                     }

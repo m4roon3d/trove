@@ -60,6 +60,9 @@ object AgentTools {
             fn("read_page", "Read a web page (a listing, article or booking page) as text.", mapOf("url" to ("string" to "the link")), listOf("url")),
             fn("web_search", "Search the web for live facts: prices, opening hours, distances, reviews, how to cancel something.",
                 mapOf("query" to ("string" to "the question")), listOf("query")),
+            fn("maps_search", "Google Maps lookup for real places: stays, restaurants, sights and shops in or near a place, with rating, price, " +
+                "opening hours and closed days. Name the town, e.g. \"3 well-rated mid-range stays near Yercaud lake\" or \"is Lady's Seat open on Monday\".",
+                mapOf("query" to ("string" to "what to find, with the town")), listOf("query")),
             fn("person", "What the user has saved about a person: notes and related cards.", mapOf("name" to ("string" to "their name")), listOf("name")),
             // Changing tools: these wait for the user.
             fn("add_todo", "Propose a to-do.", mapOf("text" to ("string" to "the to-do"), "due" to ("string" to "optional due date yyyy-MM-dd"), "why" to ("string" to "one short reason")), listOf("text")),
@@ -142,6 +145,7 @@ object AgentTools {
                     com.keepsakeai.app.capture.LinkContentExtractor.fetch(url)?.let { "${it.title}\n${it.bodyText}" }?.take(6000) ?: "Couldn't read that page."
                 }
                 "web_search" -> app.mindPilotClient.webAnswer(a.optString("query"))?.take(3000) ?: "Web search isn't available right now."
+                "maps_search" -> app.mindPilotClient.mapsAnswer(a.optString("query"))?.take(3500) ?: "Maps search isn't available right now."
                 "person" -> {
                     val n = a.optString("name").lowercase(Locale.ROOT)
                     val e = EntityStore(app).all().filter { it.type == "person" && (n in it.name.lowercase(Locale.ROOT) || it.name.lowercase(Locale.ROOT) in n) }
@@ -193,7 +197,8 @@ object AgentTools {
                 JSONObject().put("reminder", r.id).toString()
             }
             "save_note" -> {
-                val text = x.optString("text")
+                // Stay markers become booking links and place markers plain names, as in Pilot.
+                val text = com.keepsakeai.app.ai.PlaceMarkers.parse(x.optString("text")).text
                 val title = x.optString("title").take(120)
                 val embed = runCatching { app.vectorSearch.embedText("$title $text") }.getOrNull()
                 val id = app.database.dao().insertMemory(
