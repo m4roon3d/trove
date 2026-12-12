@@ -98,8 +98,8 @@ object KeyCheck {
             }
             val search = post(
                 generateUrl(model, key),
-                body("What is today's date in India? One short line.", JSONObject().put("google_search", JSONObject()))
-            ).let { (code, raw) -> code == 200 && hasGrounding(raw) }
+                body("Search the web: what is the top news headline in India right now? One short line.", JSONObject().put("google_search", JSONObject()))
+            ).let { (code, raw) -> searchAccepted(code, raw) }
 
             val mapsTool = JSONObject().put("google_maps", JSONObject())
             val mapsBody = body("Name one well-rated cafe near Lalbagh, Bengaluru. One short line.", mapsTool)
@@ -156,6 +156,12 @@ object KeyCheck {
             (m.optJSONArray("webSearchQueries")?.length() ?: 0) > 0 ||
             m.has("searchEntryPoint")
     }
+
+    /**
+     * Search is available when Google accepts the tool. The model may skip searching for an
+     * easy question, so a 200 without grounding still counts; a key without access is refused.
+     */
+    fun searchAccepted(code: Int, raw: String): Boolean = code == 200 && (hasGrounding(raw) || !raw.contains("\"error\""))
 
     /** True when at least one grounding source is a Google Maps place. */
     fun hasMapsGrounding(raw: String): Boolean {

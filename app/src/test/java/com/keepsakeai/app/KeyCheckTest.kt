@@ -27,6 +27,13 @@ class KeyCheckTest {
         assertTrue(KeyCheck.hasMapsGrounding(mapped))
     }
 
+    @Test fun searchCountsWhenToolAcceptedEvenIfModelSkippedIt() {
+        assertTrue(KeyCheck.searchAccepted(200, plain))
+        assertTrue(KeyCheck.searchAccepted(200, searched))
+        assertFalse(KeyCheck.searchAccepted(400, """{"error":{"message":"Search grounding is not supported"}}"""))
+        assertFalse(KeyCheck.searchAccepted(429, "{}"))
+    }
+
     @Test fun embeddingNeedsValues() {
         assertTrue(KeyCheck.hasEmbedding("""{"embedding":{"values":[0.1,0.2]}}"""))
         assertFalse(KeyCheck.hasEmbedding("""{"error":{"code":404}}"""))
