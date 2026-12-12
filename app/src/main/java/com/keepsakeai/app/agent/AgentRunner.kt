@@ -28,7 +28,7 @@ object AgentRunner {
     /** Daily allowance of AI calls for agents working in the background (Pilot, which you start, isn't counted). */
     const val DAILY_BACKGROUND_CALLS = 40
 
-    private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    internal fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     fun budgetLeft(context: Context) = DAILY_BACKGROUND_CALLS - AgentInbox(context).callsToday(today())
 
