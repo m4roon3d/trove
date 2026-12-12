@@ -220,10 +220,12 @@ class MultiModelMindPilotClient(private val keyStore: ApiKeyStore) {
             These are songs the user saved after hearing them (newest first):
             ${taste.joinToString("\n") { "- $it" }}
 
-            Use Google Search to find 6 to 8 real, public playlists they'd enjoy, spread across Spotify, YouTube Music, JioSaavn
-            and Apple Music (India). Mix the best-known, well-followed ones with ones that are new or freshly updated this month,
-            and match the languages, eras and moods in their songs. ${if (avoid.isNotEmpty()) "Don't suggest these again: ${avoid.take(40).joinToString("; ")}." else ""}
-            Reply ONLY with JSON: [{"service": "Spotify | YouTube Music | JioSaavn | Apple Music", "name": "exact playlist name",
+            First group their songs into 2 to 4 clusters by language, era and mood, each with a short name like
+            "90s Hindi film duets", "Tamil melodies" or "Indie chill" (a song can sit in one cluster only; skip a cluster of one).
+            Then use Google Search to find 1 or 2 real, public playlists per cluster (up to 8 in all), spread across Spotify,
+            YouTube Music, JioSaavn and Apple Music (India). Mix the best-known, well-followed ones with ones that are new or
+            freshly updated this month. ${if (avoid.isNotEmpty()) "Don't suggest these again: ${avoid.take(40).joinToString("; ")}." else ""}
+            Reply ONLY with JSON: [{"cluster": "the cluster's short name", "service": "Spotify | YouTube Music | JioSaavn | Apple Music", "name": "exact playlist name",
             "url": "the playlist's own link if you found it, else null", "why": "one short line tying it to their songs",
             "new": true if it is new or freshly updated}]. Don't invent playlists or links.
         """.trimIndent()

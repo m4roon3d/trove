@@ -279,8 +279,12 @@ private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
                 else "Tap refresh, or wait for this evening's picks.",
                 fontSize = Ts.meta, color = c.muted
             )
-        } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
-            picks.forEach { p ->
+        } else com.keepsakeai.app.songs.PlaylistPicks.grouped(picks).forEachIndexed { gi, (group, list) ->
+          if (group.isNotBlank()) Text(group, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.muted,
+              modifier = Modifier.padding(top = if (gi > 0) Gap.m else 0.dp, bottom = Gap.xs, start = 2.dp))
+          else if (gi > 0) Spacer(Modifier.height(Gap.m))
+          Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+            list.forEach { p ->
                 val icon = remember(p.service) { appIcon(context, SongFind.APPS[p.service]) }
                 GlassCard(Modifier.width(176.dp), padding = PaddingValues(Gap.m),
                     onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.url))) } }) {
@@ -298,6 +302,7 @@ private fun PlaylistSection(viewModel: MindSpaceViewModel, songCount: Int) {
                     if (p.why.isNotBlank()) Text(p.why, fontSize = Ts.caption, color = c.soft, maxLines = 2, minLines = 2, modifier = Modifier.padding(top = 2.dp))
                 }
             }
+          }
         }
     }
 }
