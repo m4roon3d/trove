@@ -125,6 +125,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: com.keepsakeai.app.
     var currency by remember { mutableStateOf(keyStore.defaultCurrency.ifBlank { "INR" }) }
     var hasLocation by remember { mutableStateOf(DeviceContext.hasLocationPermission(context)) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
+    var geminiChanged by remember { mutableStateOf(0) }
     var notifOn by remember { mutableStateOf(com.keepsakeai.app.notify.Notifier.canNotify(context)) }
     val scope = rememberCoroutineScope()
 
@@ -258,8 +259,10 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: com.keepsakeai.app.
                     store = keyStore,
                     expanded = expandedKey == spec.name,
                     onToggle = { expandedKey = if (expandedKey == spec.name) null else spec.name },
-                    onDone = { expandedKey = null }
+                    onDone = { expandedKey = null },
+                    onChanged = { if (spec.name == "Gemini") geminiChanged++ }
                 )
+                if (spec.name == "Gemini") KeyCheckPanel(keyStore, geminiChanged)
             }
             HorizontalDivider(color = c.divider)
             Row(Modifier.padding(top = Gap.m), verticalAlignment = Alignment.CenterVertically) {
@@ -407,6 +410,7 @@ private fun KeyRow(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDone: () -> Unit,
+    onChanged: () -> Unit = {},
 ) {
     val c = LocalFlow.current
     val context = LocalContext.current
@@ -484,18 +488,103 @@ private fun KeyRow(
                         Text(
                             "Remove", fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = Flow.Rose,
                             modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
-                                spec.write(store, ""); saved = ""; onDone()
+                                spec.write(store, ""); saved = ""; onDone(); onChanged()
                             }.padding(horizontal = Gap.m, vertical = Gap.s)
                         )
                     }
                     GradientButton(
                         "Save",
                         enabled = draft.isNotBlank() && draft != saved,
-                        onClick = { spec.write(store, draft); saved = draft; onDone() }
+                        onClick = { spec.write(store, draft); saved = draft; onDone(); onChanged() }
                     )
                 }
             }
         }
+    }
+}
+
+/** What the saved Gemini key unlocks: checked on save, weekly, or on tap. */
+@Composable
+private fun KeyCheckPanel(store: ApiKeyStore, changed: Int) {
+    val c = LocalFlow.current
+    val context = LocalContext.current
+    val app = context.applicationContext as MindSpaceApp
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf(com.keepsakeai.app.ai.KeyCheck.load(context)) }
+    var checking by remember { mutableStateOf(false) }
+    val hasKey = store.geminiKey.isNotBlank()
+
+    fun check() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            result = com.keepsakeai.app.ai.KeyCheck.run(
+                context, store.geminiKey, app.mindPilotClient.geminiModels(), ThemeStore.lat, ThemeStore.lng
+            )
+            checking = false
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(changed) {
+        if (store.geminiKey.isBlank()) { com.keepsakeai.app.ai.KeyCheck.clear(context); result = null }
+        else if (changed > 0 || com.keepsakeai.app.ai.KeyCheck.isStale(result)) check()
+    }
+    if (!hasKey) return
+
+    val r = result
+    Column(Modifier.fillMaxWidth().padding(start = 42.dp, bottom = Gap.m)) {
+        if (r != null && !r.keyOk && !checking) {
+            Text(r.problem ?: "This key didn't work", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Rose)
+        } else {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Gap.xs)
+            ) {
+                listOf(
+                    "Pilot" to r?.keyOk,
+                    "Web search" to r?.search,
+                    "Maps" to r?.maps,
+                    "Smart search" to r?.embeddings,
+                ).forEach { (label, on) -> CapabilityChip(label, if (checking) null else on) }
+            }
+        }
+        Spacer(Modifier.height(Gap.xs))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when {
+                    checking -> "Checking your key…"
+                    r == null -> "Not checked yet"
+                    else -> "Checked " + android.text.format.DateUtils.getRelativeTimeSpanString(
+                        r.checkedAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+                    ).toString().lowercase() + (r.model?.let { " · $it" } ?: "")
+                },
+                fontSize = Ts.meta, color = c.muted, maxLines = 1, modifier = Modifier.weight(1f)
+            )
+            if (!checking) {
+                Text(
+                    "Check again", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = Flow.Indigo,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { check() }.padding(horizontal = Gap.s, vertical = Gap.xs)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapabilityChip(label: String, on: Boolean?) {
+    val c = LocalFlow.current
+    val tint = when (on) { true -> Flow.Emerald; false -> c.muted; null -> c.muted }
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (on == true) Flow.Emerald.copy(alpha = 0.12f) else c.glass)
+            .border(1.dp, if (on == true) Color.Transparent else c.glassBorder, RoundedCornerShape(50))
+            .padding(horizontal = Gap.s, vertical = Gap.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            when (on) { true -> "✓ "; false -> "– "; null -> "" } + label,
+            fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = tint
+        )
     }
 }
 
