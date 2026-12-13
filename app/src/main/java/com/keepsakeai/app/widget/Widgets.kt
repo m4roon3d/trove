@@ -338,7 +338,8 @@ private fun CardRow(
             Spacer(GlanceModifier.width(4.dp))
             Box(
                 GlanceModifier.size(24.dp).cornerRadius(12.dp).clickable(
-                    actionRunCallback<NotNow>(androidx.glance.action.actionParametersOf(CardKeyParam to c.key, KindParam to c.kind.name))
+                    c.reminderId?.let { rid -> actionRunCallback<ForgetReminder>(androidx.glance.action.actionParametersOf(IdParam to rid, CardKeyParam to c.key)) }
+                        ?: actionRunCallback<NotNow>(androidx.glance.action.actionParametersOf(CardKeyParam to c.key, KindParam to c.kind.name))
                 ),
                 contentAlignment = Alignment.Center
             ) { Text("✕", style = ts(soft, 11, FontWeight.Medium)) }
@@ -402,6 +403,16 @@ class DismissReminder : ActionCallback {
             val todos = TodoStore(context)
             todos.all().filter { !it.done && (it.id == id || GlanceSources.sameThing(it.text, r.title)) }.forEach { todos.toggle(it.id) }
         }
+        hideCard(context, glanceId, parameters[CardKeyParam])
+    }
+}
+
+/** "✕" on a reminder's card: dismisses that reminder for good (to-dos are left as they are). */
+class ForgetReminder : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[IdParam] ?: return
+        runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(context, id) }
+        ReminderStore(context).update(id) { it.copy(status = "dismissed", notifyAt = 0L) }
         hideCard(context, glanceId, parameters[CardKeyParam])
     }
 }
