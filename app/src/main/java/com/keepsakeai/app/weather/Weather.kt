@@ -14,6 +14,8 @@ data class Weather(
     val days: List<Day>,
     val air: Air?,
     val model: String,
+    /** When "now" is a live reading (WeatherAPI.com), its observation time; null when it's the model. */
+    val liveAt: Long? = null,
 )
 
 data class Now(

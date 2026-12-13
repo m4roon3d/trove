@@ -26,6 +26,11 @@ class ApiKeyStore(context: Context) {
         get() = prefs.getString("openai_key", "") ?: ""
         set(value) = prefs.edit().putString("openai_key", value.trim()).apply()
 
+    /** WeatherAPI.com, for live current conditions. */
+    var weatherKey: String
+        get() = prefs.getString("weatherapi_key", "") ?: ""
+        set(value) = prefs.edit().putString("weatherapi_key", value.trim()).apply()
+
     var perplexityKey: String
         get() = prefs.getString("perplexity_key", "") ?: ""
         set(value) = prefs.edit().putString("perplexity_key", value.trim()).apply()

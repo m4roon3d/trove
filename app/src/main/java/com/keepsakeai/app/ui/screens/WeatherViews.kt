@@ -119,7 +119,7 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
                 w.place ?: "Finding where you are…", fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
-            Text("updated " + clock(w.fetchedAt), fontSize = Ts.caption, color = c.muted)
+            Text(w.liveAt?.let { "live · " + clock(it) } ?: ("updated " + clock(w.fetchedAt)), fontSize = Ts.caption, color = c.muted)
         }
         // Now: icon, temperature and condition; air quality on the right.
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -216,7 +216,7 @@ fun WeatherDashboard(viewModel: MindSpaceViewModel, modifier: Modifier = Modifie
                 }
             }
             Text(
-                "forecast: ECMWF via Open-Meteo · air: Copernicus CAMS (India AQI) · official alerts: NDMA Sachet",
+                (if (w.liveAt != null) "now: WeatherAPI.com · " else "") + "forecast: ECMWF via Open-Meteo · air: Copernicus CAMS (India AQI) · official alerts: NDMA Sachet",
                 fontSize = Ts.caption, color = c.muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = Gap.xs)
             )
         }
