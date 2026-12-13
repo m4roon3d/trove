@@ -111,6 +111,7 @@ private data class KeySpec(
 private val keySpecs = listOf(
     KeySpec("Gemini", "Sorting, Pilot & live web search", Color(0xFF6366F1), "https://aistudio.google.com/apikey", { it.geminiKey }, { s, v -> s.geminiKey = v }),
     KeySpec("ChatGPT", "Second opinion in Pilot", Color(0xFF10B981), "https://platform.openai.com/api-keys", { it.openAiKey }, { s, v -> s.openAiKey = v }),
+    KeySpec("WeatherAPI", "Live weather right now (free key)", Color(0xFF0284C7), "https://www.weatherapi.com/signup.aspx", { it.weatherKey }, { s, v -> s.weatherKey = v }),
     KeySpec("Perplexity", "Web-sourced answers in Pilot", Color(0xFF0EA5E9), "https://www.perplexity.ai/settings/api", { it.perplexityKey }, { s, v -> s.perplexityKey = v }),
 )
 

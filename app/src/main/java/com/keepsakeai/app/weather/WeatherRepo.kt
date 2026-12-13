@@ -20,6 +20,8 @@ object WeatherRepo {
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("weather", Context.MODE_PRIVATE)
 
     private const val STALE_MS = 30 * 60_000L
+    /** Live "now" is cheap: re-read it every 10 minutes. */
+    private const val LIVE_STALE_MS = 10 * 60_000L
     private const val MOVED_KM = 5.0
 
     /** What was fetched last, or null. */
@@ -27,8 +29,24 @@ object WeatherRepo {
         val p = prefs(c)
         val f = p.getString("forecast", null) ?: return null
         return runCatching {
-            WeatherMath.parse(f, p.getString("air", null), p.getString("place", null), p.getLong("at", 0L), p.getString("model", "ecmwf_ifs")!!)
+            val w = WeatherMath.parse(f, p.getString("air", null), p.getString("place", null), p.getLong("at", 0L), p.getString("model", "ecmwf_ifs")!!)
+            if (com.keepsakeai.app.data.preferences.ApiKeyStore(c).weatherKey.isBlank()) w
+            else LiveNow.apply(w, LiveNow.parse(p.getString("live", null)))
         }.getOrNull()
+    }
+
+    /** Live current conditions for [lat],[lng] from WeatherAPI.com, when a key is set and the last copy is old. */
+    private fun refreshLive(c: Context, lat: Double, lng: Double, force: Boolean) {
+        val key = runCatching { com.keepsakeai.app.data.preferences.ApiKeyStore(c).weatherKey }.getOrDefault("")
+        if (key.isBlank()) return
+        val p = prefs(c)
+        val lastLat = p.getFloat("live_lat", Float.NaN).toDouble()
+        val moved = lastLat.isNaN() || PhoneAlbums.km(lat to lng, lastLat to p.getFloat("live_lng", 0f).toDouble()) > 2.0
+        if (!force && !moved && System.currentTimeMillis() - p.getLong("live_at", 0L) < LIVE_STALE_MS) return
+        val body = get(String.format(Locale.US, "https://api.weatherapi.com/v1/current.json?key=%s&q=%.4f,%.4f&aqi=no", key, lat, lng))
+            ?.takeIf { LiveNow.parse(it) != null } ?: return
+        p.edit().putString("live", body).putLong("live_at", System.currentTimeMillis())
+            .putFloat("live_lat", lat.toFloat()).putFloat("live_lng", lng.toFloat()).apply()
     }
 
     /** Fetches again when the last reply is over 30 minutes old, the phone has moved more than 5 km, or [force]. */
@@ -40,6 +58,7 @@ object WeatherRepo {
         val here = DeviceContext.currentLatLng(c) ?: (if (lastLat.isNaN()) null else lastLat to lastLng) ?: return@withContext cached(c)
         val moved = lastLat.isNaN() || PhoneAlbums.km(here, lastLat to lastLng) > MOVED_KM
         val fresh = System.currentTimeMillis() - p.getLong("at", 0L) < STALE_MS
+        refreshLive(c, here.first, here.second, force)
         if (!force && fresh && !moved) {
             // The forecast is fresh, but fill in the place name if the geocoder missed it last time.
             if (p.getString("place", null) == null) placeName(c, here.first, here.second)?.let { p.edit().putString("place", it).apply() }
