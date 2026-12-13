@@ -43,6 +43,8 @@ object GlanceBrain {
         val act: Act? = null,
         /** Where tapping the card goes. */
         val open: Act? = null,
+        /** A trove reminder behind this card: ✕ dismisses it for good instead of "not now". */
+        val reminderId: Long? = null,
     )
 
     // ── What the brain is given ─────────────────────────────
@@ -131,7 +133,7 @@ object GlanceBrain {
             out += Card(
                 "ticket:${t.id}", Kind.TRAVEL, if (train) "🚆" else "✈️",
                 "${t.carrier} · ${whenLabel(t.at, i.now, i.zone)}", (if (train) "PNR " else "") + t.code,
-                score = if (soon) 97 else 84, open = t.memoryId?.let { Act.Memory(it) } ?: Act.Tab("home"),
+                score = if (soon) 97 else 84, open = t.memoryId?.let { Act.Memory(it) } ?: Act.Tab("home"), reminderId = t.id,
             )
         }
 
@@ -140,7 +142,7 @@ object GlanceBrain {
         timed.filter { it.begin <= i.now }.take(1).forEach { e ->
             out += Card(
                 "event:${e.id}:${e.begin}", travelKind(e), eventIcon(e), e.title, "now · until ${time(e.end, i.zone)}" + place(e),
-                score = 80, act = eventAct(e), open = eventOpen(e),
+                score = 80, act = eventAct(e), open = eventOpen(e), reminderId = e.reminderId,
             )
         }
         timed.filter { it.begin > i.now }.take(2).forEachIndexed { n, e ->
@@ -151,10 +153,10 @@ object GlanceBrain {
                 else -> (66 - (mins / 60) * 2).coerceAtLeast(50)
             } - n * 6
             val sub = (if (mins <= 60) "in $mins min · ${time(e.begin, i.zone)}" else "at ${time(e.begin, i.zone)}") + place(e)
-            out += Card("event:${e.id}:${e.begin}", travelKind(e), eventIcon(e), e.title, sub, score, eventAct(e), eventOpen(e))
+            out += Card("event:${e.id}:${e.begin}", travelKind(e), eventIcon(e), e.title, sub, score, eventAct(e), eventOpen(e), e.reminderId)
         }
         i.events.filter { it.allDay && day(it.begin, i.zone) == today }.take(1).forEach { e ->
-            out += Card("event:${e.id}:${e.begin}", travelKind(e), eventIcon(e), e.title, "today", 38, open = eventOpen(e))
+            out += Card("event:${e.id}:${e.begin}", travelKind(e), eventIcon(e), e.title, "today", 38, open = eventOpen(e), reminderId = e.reminderId)
         }
 
         // Bills and payments due.
@@ -168,7 +170,7 @@ object GlanceBrain {
                 days == 2 -> 72 to "due in 2 days"
                 else -> 52 to "due in $days days"
             }
-            out += Card("due:${d.id}", Kind.MONEY, "💳", d.title, sub, score, Act.Dismiss(d.id, "paid"), Act.Tab("home"))
+            out += Card("due:${d.id}", Kind.MONEY, "💳", d.title, sub, score, Act.Dismiss(d.id, "paid"), Act.Tab("home"), d.id)
         }
         i.bigSpend?.let { b ->
             out += Card("big:${b.merchant}:$today", Kind.MONEY, "💸", "${money(i.currency, b.amount)} at ${b.merchant}", "bigger than your usual spend", 44, open = Act.Tab("spend"))
@@ -194,7 +196,7 @@ object GlanceBrain {
         i.expiries.filter { it.daysLeft in 0..7 }.forEach { x ->
             out += Card(
                 "expiry:${x.id}", Kind.EXPIRY, "📄", x.title, if (x.daysLeft == 0) "expires today" else "expires in ${x.daysLeft} day${if (x.daysLeft > 1) "s" else ""}",
-                if (x.daysLeft <= 2) 66 else 56, open = x.memoryId?.let { Act.Memory(it) } ?: Act.Tab("home"),
+                if (x.daysLeft <= 2) 66 else 56, open = x.memoryId?.let { Act.Memory(it) } ?: Act.Tab("home"), reminderId = x.id,
             )
         }
 
