@@ -8,7 +8,7 @@ import org.junit.Test
 
 class PalettesTest {
     @Test fun chaiIsPickableAndSaved() {
-        assertEquals(listOf("lagoon", "harbour", "chai", "scrapbook", "arcade", "monsoon", "stargazer", "bazaar"), Palettes.all.map { it.id })
+        assertEquals(listOf("lagoon", "harbour", "chai", "scrapbook", "arcade", "monsoon", "stargazer", "bazaar", "porcelain", "onyx"), Palettes.all.map { it.id })
         assertEquals(Palettes.Chai, Palettes.byId("chai"))
         assertEquals(Palettes.Lagoon, Palettes.byId("nope"))
     }
