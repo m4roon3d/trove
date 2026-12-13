@@ -1791,7 +1791,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         val title = "${e.what}: ${e.file.name.substringBeforeLast('.').take(40)} ends"
         val r = KeepReminder(id = e.endsAt + e.file.uri.hashCode(), title = title, atMillis = e.endsAt,
             kind = com.keepsakeai.app.expiry.Expiries.KIND, memoryId = 0L, hasTime = false)
-        reminderStore.add(r)
+        reminderStore.add(r, force = true)
         reminders.value = reminderStore.all()
         statusMessage.value = "Added to expiries"
     }
@@ -1809,6 +1809,11 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshCalendar() {
         viewModelScope.launch {
+            // Deleted or dismissed in the calendar: follow it here first.
+            val synced = withContext(Dispatchers.IO) { runCatching { com.keepsakeai.app.calendar.CalendarSync.run(app) }.getOrNull() }
+            if (synced != null && (synced.dismissed > 0 || synced.ticked > 0)) {
+                reminders.value = reminderStore.all(); todos.value = todoStore.all(); refreshWidget()
+            }
             val start = com.keepsakeai.app.ui.spend.startOfDay(System.currentTimeMillis())
             calendarEvents.value = withContext(Dispatchers.IO) {
                 com.keepsakeai.app.calendar.CalendarReader.events(app, start, start + 14L * 24 * 60 * 60 * 1000)
