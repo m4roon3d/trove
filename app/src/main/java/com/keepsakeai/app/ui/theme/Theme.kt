@@ -60,6 +60,12 @@ data class Palette(
     val scrapbook: Boolean = false,
     /** XP and levels for ticking things off, with a coin sound. */
     val arcade: Boolean = false,
+    /** Quiet and flat: no glows or gradients, solid cards with a hairline edge, one accent colour. */
+    val minimal: Boolean = false,
+    val cardLight: Color = Color.White,
+    val lineLight: Color = Color(0xFFE5E7EB),
+    val cardDark: Color = Color(0xFF161616),
+    val lineDark: Color = Color(0xFF2A2A2A),
 )
 
 enum class Backdrop { NONE, RAIN, STARS, BUNTING, PAPER }
@@ -175,7 +181,61 @@ object Palettes {
         glassDark = Color(0xA82B1810),
         backdrop = Backdrop.BUNTING,
     )
-    val all = listOf(Lagoon, Harbour, Chai, Scrapbook, Arcade, Monsoon, Stargazer, Bazaar)
+    // ── Minimal: flat, quiet, one accent. ──
+    private fun minimal(
+        id: String, name: String, tagline: String, accent: Color, accentDeep: Color, soft: Color,
+        lightBase: Color, darkBase: Color, inkL: Color, softL: Color, mutedL: Color, inkD: Color, softD: Color, mutedD: Color,
+        cardL: Color, lineL: Color, cardD: Color, lineD: Color, serif: Boolean,
+    ) = Palette(
+        id, name, tagline,
+        primary = accent, primaryDeep = accentDeep, secondary = accent, secondaryBright = soft,
+        tertiary = mutedL, tertiaryLight = soft, accent = accent, titleEnd = accent,
+        lightBase = lightBase, lightBaseBottom = lightBase, darkBase = darkBase, darkBaseBottom = darkBase,
+        glows = listOf(lightBase, lightBase, lightBase),
+        inkLight = inkL, softLight = softL, mutedLight = mutedL, inkDark = inkD, softDark = softD, mutedDark = mutedD,
+        glassDark = cardD,
+        headingFont = if (serif) androidx.compose.ui.text.font.FontFamily.Serif else null,
+        minimal = true, cardLight = cardL, lineLight = lineL, cardDark = cardD, lineDark = lineD,
+    )
+
+    /** Warm white paper, ink and a little bronze, with serif titles. */
+    val Porcelain = minimal(
+        "porcelain", "Porcelain", "Warm white, ink & serif",
+        accent = Color(0xFF9A6B3F), accentDeep = Color(0xFF7A5230), soft = Color(0xFFD9C3A8),
+        lightBase = Color(0xFFFAF8F4), darkBase = Color(0xFF121110),
+        inkL = Color(0xFF1C1B19), softL = Color(0xFF4A4741), mutedL = Color(0xFF8A857C),
+        inkD = Color(0xFFF2EFEA), softD = Color(0xFFCFCAC1), mutedD = Color(0xFF8F8A81),
+        cardL = Color(0xFFFFFFFF), lineL = Color(0xFFECE8E0), cardD = Color(0xFF1B1A18), lineD = Color(0xFF2B2926), serif = true,
+    )
+    /** True black with a champagne accent, serif titles. Best in dark mode. */
+    val Onyx = minimal(
+        "onyx", "Onyx", "True black & champagne",
+        accent = Color(0xFFC9B07A), accentDeep = Color(0xFFA68E5A), soft = Color(0xFFE6D8B5),
+        lightBase = Color(0xFFF7F6F3), darkBase = Color(0xFF0B0B0C),
+        inkL = Color(0xFF151517), softL = Color(0xFF45444A), mutedL = Color(0xFF85837E),
+        inkD = Color(0xFFEDEBE7), softD = Color(0xFFBDB9B1), mutedD = Color(0xFF7D7A74),
+        cardL = Color(0xFFFFFFFF), lineL = Color(0xFFE6E4DF), cardD = Color(0xFF151517), lineD = Color(0xFF242426), serif = true,
+    )
+    /** Soft green-grey and deep green: calm and natural. */
+    val Sage = minimal(
+        "sage", "Sage", "Green-grey, calm & natural",
+        accent = Color(0xFF4F7D5E), accentDeep = Color(0xFF3F6B4E), soft = Color(0xFFB9CDBE),
+        lightBase = Color(0xFFF3F4EF), darkBase = Color(0xFF0F1310),
+        inkL = Color(0xFF1F2A22), softL = Color(0xFF45524A), mutedL = Color(0xFF7C867D),
+        inkD = Color(0xFFE9EEE9), softD = Color(0xFFC3CCC4), mutedD = Color(0xFF8A958C),
+        cardL = Color(0xFFFBFBF8), lineL = Color(0xFFE3E7DE), cardD = Color(0xFF171C18), lineD = Color(0xFF262D27), serif = false,
+    )
+    /** Cool grey with one ink-blue accent. */
+    val Mist = minimal(
+        "mist", "Mist", "Cool grey & ink blue",
+        accent = Color(0xFF3B6EA5), accentDeep = Color(0xFF2F5D8A), soft = Color(0xFFB7CBE0),
+        lightBase = Color(0xFFF4F6F8), darkBase = Color(0xFF0D1116),
+        inkL = Color(0xFF16202B), softL = Color(0xFF41505F), mutedL = Color(0xFF7A8794),
+        inkD = Color(0xFFE8EDF2), softD = Color(0xFFC0C9D2), mutedD = Color(0xFF8592A0),
+        cardL = Color(0xFFFFFFFF), lineL = Color(0xFFE3E8ED), cardD = Color(0xFF151B22), lineD = Color(0xFF243039), serif = false,
+    )
+
+    val all = listOf(Lagoon, Harbour, Chai, Scrapbook, Arcade, Monsoon, Stargazer, Bazaar, Porcelain, Onyx, Sage, Mist)
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: Lagoon
 }
 
@@ -192,6 +252,9 @@ object ThemeStore {
     /** Festival touches (Diwali lights, Christmas snow…) on the backdrop. On by default. */
     var festive by mutableStateOf(true)
         private set
+    /** Whether the app is drawing dark right now (set by the theme as it composes). */
+    var darkNow by mutableStateOf(false)
+        internal set
 
     fun setFestive(context: Context, on: Boolean) {
         festive = on
@@ -250,15 +313,18 @@ object Flow {
     val Rose = Color(0xFFF43F5E)
     val Ink = Color(0xFF0F172A)
 
+    /** Minimal themes paint flat: every "gradient" is one solid colour. */
+    private fun flat(c: Color) = Brush.linearGradient(listOf(c, c))
+
     /** Iridescent orb used for the Pilot button and primary AI actions. */
-    val auroraSweep get() = Brush.sweepGradient(listOf(p.primary, p.secondary, p.tertiary, p.accent, p.primary))
-    val primaryGradient get() = Brush.horizontalGradient(listOf(p.primaryDeep, p.secondary))
-    val suggestGradient get() = Brush.linearGradient(listOf(p.primary, p.secondary, p.tertiary))
+    val auroraSweep get() = if (p.minimal) flat(p.primary) else Brush.sweepGradient(listOf(p.primary, p.secondary, p.tertiary, p.accent, p.primary))
+    val primaryGradient get() = if (p.minimal) flat(p.primaryDeep) else Brush.horizontalGradient(listOf(p.primaryDeep, p.secondary))
+    val suggestGradient get() = if (p.minimal) flat(p.primary) else Brush.linearGradient(listOf(p.primary, p.secondary, p.tertiary))
     /** The money hero and money buttons: the theme's own colours, deep to bright. */
-    val spendGradient get() = Brush.linearGradient(listOf(p.primaryDeep, p.primary, p.secondary))
+    val spendGradient get() = if (p.minimal) flat(p.primaryDeep) else Brush.linearGradient(listOf(p.primaryDeep, p.primary, p.secondary))
     val spendGlow get() = p.primary
     val lensGradient get() = Brush.verticalGradient(listOf(Color(0xFF0F172A), p.primaryDeep.copy(alpha = 0.55f).compositeOver(Color(0xFF0F172A)), Color(0xFF020617)))
-    val titleGradient get() = Brush.horizontalGradient(listOf(p.primary, p.secondary, p.titleEnd))
+    val titleGradient get() = if (p.minimal) flat(if (ThemeStore.darkNow) p.inkDark else p.inkLight) else Brush.horizontalGradient(listOf(p.primary, p.secondary, p.titleEnd))
 }
 
 private fun Color.compositeOver(bg: Color): Color {
@@ -285,7 +351,20 @@ data class FlowColors(
     val divider: Color,
 )
 
-private fun flowColors(p: Palette, dark: Boolean) = if (dark) FlowColors(
+private fun flowColors(p: Palette, dark: Boolean) = if (p.minimal) FlowColors(
+    dark = dark,
+    base = if (dark) p.darkBase else p.lightBase,
+    baseBottom = if (dark) p.darkBaseBottom else p.lightBaseBottom,
+    glow1 = Color.Transparent, glow2 = Color.Transparent, glow3 = Color.Transparent,
+    glass = if (dark) p.cardDark else p.cardLight,
+    glassBorder = if (dark) p.lineDark else p.lineLight,
+    text = if (dark) p.inkDark else p.inkLight,
+    muted = if (dark) p.mutedDark else p.mutedLight,
+    soft = if (dark) p.softDark else p.softLight,
+    chipSelected = if (dark) p.inkDark else p.inkLight,
+    onChipSelected = if (dark) p.darkBase else p.lightBase,
+    divider = if (dark) p.lineDark else p.lineLight,
+) else if (dark) FlowColors(
     dark = true,
     base = p.darkBase,
     baseBottom = p.darkBaseBottom,
@@ -344,6 +423,7 @@ fun isFlowDark(): Boolean = when (ThemeStore.mode) {
 @Composable
 fun MindSpaceTheme(content: @Composable () -> Unit) {
     val dark = isFlowDark()
+    androidx.compose.runtime.SideEffect { ThemeStore.darkNow = dark }
     val p = ThemeStore.palette
     val scheme = if (dark) darkColorScheme(
         primary = p.primary, onPrimary = Color.White, secondary = p.secondary, tertiary = p.tertiary,
