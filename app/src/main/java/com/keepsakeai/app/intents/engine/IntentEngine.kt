@@ -87,6 +87,7 @@ object IntentEngine {
         ))
         log(app, id, status, note)
         writeBack(app, i, status)
+        if (status == DONE || status == DISMISSED) quietReminders(app, i)
         if (status == DONE) repeat(app, i, now)
     }
 
@@ -155,6 +156,19 @@ object IntentEngine {
     }
 
     /** Keep the features that came before the engine in step (the bucket list reads its "ticked off" tag). */
+    /** Done or dismissed: its due-date reminders stop too, so the card doesn't keep coming back. */
+    private fun quietReminders(app: MindSpaceApp, i: IntentEntity) = runCatching {
+        val store = com.keepsakeai.app.data.preferences.ReminderStore(app)
+        store.all().filter { r ->
+            r.status != "dismissed" && (i.memoryId == null || r.memoryId == i.memoryId || r.memoryId == 0L) &&
+                (r.title.contains(i.subject, ignoreCase = true) || com.keepsakeai.app.calendar.SettledEvents.sameSubject(r.title, i.subject)) &&
+                (i.dueAt == null || kotlin.math.abs(r.atMillis - i.dueAt) < 2 * 86_400_000L)
+        }.forEach { r ->
+            runCatching { com.keepsakeai.app.worker.ReminderWorker.stop(app, r.id) }
+            store.update(r.id) { it.copy(status = "dismissed", notifyAt = 0L) }
+        }
+    }
+
     private suspend fun writeBack(app: MindSpaceApp, i: IntentEntity, status: String) {
         val mid = i.memoryId ?: return
         if (i.kind !in bucketKinds) return

@@ -57,7 +57,8 @@ object IntentActions {
             val recorded = runCatching { com.keepsakeai.app.intents.engine.IntentEngine.record(app, memoryId, i) }.getOrNull()
             // Kinds with a date (pay a bill, renew, book, call…) get a reminder the day before and on the day.
             val kind = com.keepsakeai.app.intents.engine.IntentKinds.of(i.type)
-            if (recorded != null && kind?.hasDue == true) recorded.dueAt?.let { due ->
+            // Only while it's still open: re-reading a card whose bill you already paid or dismissed adds nothing.
+            if (recorded != null && kind?.hasDue == true && recorded.status == com.keepsakeai.app.intents.engine.IntentMatch.OPEN) recorded.dueAt?.let { due ->
                 runCatching {
                     val r = com.keepsakeai.app.data.preferences.KeepReminder(
                         id = now + recorded.id, title = "${kind.label.replaceFirstChar { it.uppercase() }} ${i.subject}".take(60),

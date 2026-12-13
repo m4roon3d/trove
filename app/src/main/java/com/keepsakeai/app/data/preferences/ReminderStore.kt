@@ -32,6 +32,11 @@ object ReminderTwins {
         a.id != b.id && a.status != "dismissed" && b.status != "dismissed" &&
             day(a.atMillis) == day(b.atMillis) && com.keepsakeai.app.calendar.SettledEvents.sameSubject(a.title, b.title)
 
+    /** [old] was dismissed and [new] is the same thing on the same day: keep it dismissed. */
+    fun dismissedTwin(old: KeepReminder, new: KeepReminder): Boolean =
+        old.id != new.id && old.status == "dismissed" && day(old.atMillis) == day(new.atMillis) &&
+            com.keepsakeai.app.calendar.SettledEvents.sameSubject(old.title, new.title)
+
     /** One card per thing: of a set of twins, the one with a reminder set wins, then the earliest found. */
     fun collapse(list: List<KeepReminder>): List<KeepReminder> {
         val kept = mutableListOf<KeepReminder>()
@@ -73,10 +78,14 @@ class ReminderStore(context: Context) {
     /**
      * Saves [r] unless a twin is already there, and returns the reminder that now stands for it. A new one with a
      * reminder set replaces a twin that was only suggested; otherwise the twin stays and [r] is dropped.
-     * Updating an existing reminder (same id) always saves.
+     * Something you already dismissed stays dismissed: a later SMS, email or re-read of the same thing on the same
+     * day doesn't bring it back (unless [force], for a reminder you set yourself). Updating the same id always saves.
      */
-    fun add(r: KeepReminder): KeepReminder {
+    fun add(r: KeepReminder, force: Boolean = false): KeepReminder {
         val items = all()
+        if (!force && items.none { it.id == r.id }) {
+            items.firstOrNull { ReminderTwins.dismissedTwin(it, r) }?.let { return it }
+        }
         val twin = items.firstOrNull { ReminderTwins.twins(it, r) }
         return when {
             items.any { it.id == r.id } || twin == null -> { save(items.filterNot { it.id == r.id } + r); r }

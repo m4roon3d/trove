@@ -192,7 +192,7 @@ object AgentTools {
             }
             "add_reminder" -> {
                 val at = parseWhen(x.optString("when")) ?: error("Couldn't read the time")
-                val r = ReminderStore(app).add(KeepReminder(System.currentTimeMillis(), x.optString("title").take(120), at, "event", 0L, status = "scheduled"))
+                val r = ReminderStore(app).add(force = true, r = KeepReminder(System.currentTimeMillis(), x.optString("title").take(120), at, "event", 0L, status = "scheduled"))
                 runCatching { com.keepsakeai.app.worker.ReminderWorker.schedule(app, r) }
                 JSONObject().put("reminder", r.id).toString()
             }

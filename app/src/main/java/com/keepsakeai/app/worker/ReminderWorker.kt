@@ -21,6 +21,7 @@ class ReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         val title = inputData.getString("title") ?: return Result.success()
         // Last check before buzzing: a reminder dismissed, or a to-do ticked off, since this was scheduled stays quiet.
         val id = inputData.getLong("id", 0L)
+        runCatching { com.keepsakeai.app.calendar.CalendarSync.run(applicationContext) }
         val rem = com.keepsakeai.app.data.preferences.ReminderStore(applicationContext).all().firstOrNull { it.id == id }
         if (rem?.status == "dismissed") return Result.success()
         if (com.keepsakeai.app.data.preferences.TodoStore(applicationContext).all().any { it.id == id && it.done }) return Result.success()

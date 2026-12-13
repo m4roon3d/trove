@@ -89,6 +89,8 @@ class MainActivity : FragmentActivity() {
         if (SecurityPrefs(this).appLock && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > lockAfterMs) {
             locked.value = true
         }
+        // Back from the calendar app: follow anything deleted or dismissed there.
+        runCatching { viewModel.refreshCalendar() }
     }
 
     override fun onStop() {
