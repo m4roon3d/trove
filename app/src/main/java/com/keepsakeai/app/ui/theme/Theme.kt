@@ -216,26 +216,7 @@ object Palettes {
         inkD = Color(0xFFEDEBE7), softD = Color(0xFFBDB9B1), mutedD = Color(0xFF7D7A74),
         cardL = Color(0xFFFFFFFF), lineL = Color(0xFFE6E4DF), cardD = Color(0xFF151517), lineD = Color(0xFF242426), serif = true,
     )
-    /** Soft green-grey and deep green: calm and natural. */
-    val Sage = minimal(
-        "sage", "Sage", "Green-grey, calm & natural",
-        accent = Color(0xFF4F7D5E), accentDeep = Color(0xFF3F6B4E), soft = Color(0xFFB9CDBE),
-        lightBase = Color(0xFFF3F4EF), darkBase = Color(0xFF0F1310),
-        inkL = Color(0xFF1F2A22), softL = Color(0xFF45524A), mutedL = Color(0xFF7C867D),
-        inkD = Color(0xFFE9EEE9), softD = Color(0xFFC3CCC4), mutedD = Color(0xFF8A958C),
-        cardL = Color(0xFFFBFBF8), lineL = Color(0xFFE3E7DE), cardD = Color(0xFF171C18), lineD = Color(0xFF262D27), serif = false,
-    )
-    /** Cool grey with one ink-blue accent. */
-    val Mist = minimal(
-        "mist", "Mist", "Cool grey & ink blue",
-        accent = Color(0xFF3B6EA5), accentDeep = Color(0xFF2F5D8A), soft = Color(0xFFB7CBE0),
-        lightBase = Color(0xFFF4F6F8), darkBase = Color(0xFF0D1116),
-        inkL = Color(0xFF16202B), softL = Color(0xFF41505F), mutedL = Color(0xFF7A8794),
-        inkD = Color(0xFFE8EDF2), softD = Color(0xFFC0C9D2), mutedD = Color(0xFF8592A0),
-        cardL = Color(0xFFFFFFFF), lineL = Color(0xFFE3E8ED), cardD = Color(0xFF151B22), lineD = Color(0xFF243039), serif = false,
-    )
-
-    val all = listOf(Lagoon, Harbour, Chai, Scrapbook, Arcade, Monsoon, Stargazer, Bazaar, Porcelain, Onyx, Sage, Mist)
+    val all = listOf(Lagoon, Harbour, Chai, Scrapbook, Arcade, Monsoon, Stargazer, Bazaar, Porcelain, Onyx)
     fun byId(id: String?) = all.firstOrNull { it.id == id } ?: Lagoon
 }
 
