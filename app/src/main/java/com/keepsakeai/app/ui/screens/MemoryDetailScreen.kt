@@ -469,6 +469,11 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                     val busy = m.id in checking
                     val done = com.keepsakeai.app.explore.Explorations.split(m.rawContent).second.map { it.question.substringBefore(":") }.toSet()
                     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+                        if (kind == com.keepsakeai.app.explore.CardContext.Kind.DINING) {
+                            val tp = com.keepsakeai.app.explore.TasteProfile
+                            Pill(if (tp.loved(m)) "♥ loved it" else "♡ loved it", tp.loved(m), { viewModel.markTaste(m, tp.LOVED) })
+                            Pill("not again", tp.notAgain(m), { viewModel.markTaste(m, tp.NOT_AGAIN) })
+                        }
                         actions.forEach { a ->
                             val again = a.lookup != null && a.lookup in done
                             Pill(

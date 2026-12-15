@@ -228,6 +228,25 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Food & drink taste from meal-out cards, cached for 10 minutes. */
+    private var tasteCache: Pair<Long, String>? = null
+    suspend fun tasteLine(): String {
+        tasteCache?.takeIf { System.currentTimeMillis() - it.first < 600_000L }?.let { return it.second }
+        val line = withContext(Dispatchers.Default) {
+            com.keepsakeai.app.explore.TasteProfile.line(com.keepsakeai.app.explore.TasteProfile.build(dao.getRecentMemories(1500)))
+        }
+        tasteCache = System.currentTimeMillis() to line
+        return line
+    }
+
+    /** "loved it" / "not again" on a meal out (tapping the same one again clears it). */
+    fun markTaste(m: MemoryEntity, mark: String) {
+        val tp = com.keepsakeai.app.explore.TasteProfile
+        val current = when { tp.loved(m) -> tp.LOVED; tp.notAgain(m) -> tp.NOT_AGAIN; else -> null }
+        updateMemory(tp.withMark(m, if (current == mark) null else mark))
+        tasteCache = null
+    }
+
     /** A card's next-step lookup (what's good here, places like this, where to watch…), kept on the card. */
     fun runCardAction(m: MemoryEntity, a: com.keepsakeai.app.explore.CardContext.Action) {
         if (a.id == "buy") { checkPrices(m); return }
@@ -238,7 +257,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val cc = com.keepsakeai.app.explore.CardContext
             val area = com.keepsakeai.app.places.PlaceTag.shortPlace(m.rawContent)
-            val q = cc.prompt(a, m.title, m.aiSummary, area)
+            val taste = if (a.lookup == cc.LIKE_THIS) tasteLine() else ""
+            val q = cc.prompt(a, m.title, m.aiSummary, area) + if (taste.isNotBlank()) "\nTheir taste: $taste Prefer places that fit it." else ""
             val near = if (m.lat != null && m.lng != null) m.lat to m.lng else null
             val answer = runCatching {
                 if (cc.usesMaps(a)) app.mindPilotClient.mapsAnswer(q, near) else app.mindPilotClient.webAnswer(q)
@@ -1153,7 +1173,8 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
                 },
                 factsContext = dao.getFacts().sortedByDescending { it.pinned }.take(25)
                     .joinToString("\n") { "- ${it.fact}${if (it.pinned) " (important)" else ""}" } +
-                    runCatching { "\n\n" + com.keepsakeai.app.intents.engine.IntentEngine.pilotContext(app) }.getOrDefault(""),
+                    runCatching { "\n\n" + com.keepsakeai.app.intents.engine.IntentEngine.pilotContext(app) }.getOrDefault("") +
+                    runCatching { tasteLine().let { if (it.isBlank()) "" else "\n\n$it" } }.getOrDefault(""),
                 moneyContext = withContext(Dispatchers.Default) {
                     spendDigest(
                         expenses.value.ifEmpty { dao.observeAllExpenses().first() },
