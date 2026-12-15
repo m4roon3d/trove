@@ -33,6 +33,14 @@ class NudgeRouterWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         suspend fun run(app: MindSpaceApp) {
+            // Friday 3–9pm: make sure the weekend planner gets its turn (agents only run every 12 hours).
+            runCatching {
+                val t = LocalDateTime.now()
+                val wk = "${t.toLocalDate().plusDays(1).get(java.time.temporal.IsoFields.WEEK_BASED_YEAR)}w${t.toLocalDate().plusDays(1).get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+                val inbox = com.keepsakeai.app.agent.AgentInbox(app)
+                if (t.dayOfWeek == java.time.DayOfWeek.FRIDAY && t.hour in 15..21 && inbox.enabled(com.keepsakeai.app.agent.AgentId.WEEKEND) && !inbox.seen("weekend:$wk"))
+                    com.keepsakeai.app.agent.AgentWork.runNow(app, com.keepsakeai.app.agent.AgentId.WEEKEND)
+            }
             val prefs = app.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             val zone = ZoneId.systemDefault()
             val now = LocalDateTime.now(zone)
