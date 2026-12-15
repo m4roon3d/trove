@@ -199,6 +199,9 @@ object AgentWork {
             }
         }
 
+        // Split & settle: outings with people where you paid. Rules only, no AI.
+        if (on(AgentId.SPLIT)) runCatching { SplitSettle.run(app) }
+
         // Outing journal: photos from one place within a few hours → a journal card to approve.
         if (on(AgentId.JOURNAL)) runCatching { OutingJournal.run(app) }
 

@@ -32,7 +32,7 @@ import java.util.Locale
 object AgentTools {
 
     /** Actions that only add or tidy trove's own things, so they may run without asking when allowed. */
-    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo")
+    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill")
 
     /** Actions that need you there: they open another app. */
     val NEEDS_SCREEN = setOf("add_calendar_event", "open_link")
@@ -228,6 +228,20 @@ object AgentTools {
                 )
                 JSONObject().put("card", id).toString()
             }
+            "split_bill" -> {
+                val store = com.keepsakeai.app.intents.OwedStore(app)
+                val people = x.getJSONArray("people")
+                val ids = JSONArray()
+                val now = System.currentTimeMillis()
+                for (k in 0 until people.length()) {
+                    val p = people.getString(k)
+                    val id = now + k
+                    store.add(com.keepsakeai.app.intents.Owed(id, p, x.optDouble("each"), true, x.optString("what"), x.optLong("memoryId"), now))
+                    ids.put(id)
+                }
+                runCatching { com.keepsakeai.app.intents.engine.IntentEngine.reconcile(app, force = true) }
+                JSONObject().put("owed", ids).toString()
+            }
             "rename_card" -> {
                 val m = app.database.dao().getMemoryById(x.optLong("id")) ?: error("That card is gone")
                 app.database.dao().updateMemory(m.copy(title = x.optString("title").take(120)))
@@ -270,6 +284,7 @@ object AgentTools {
         }
         if (u.has("card") && !u.has("old")) app.database.dao().getMemoryById(u.getLong("card"))?.let { app.database.dao().deleteMemory(it) }
         if (u.has("card") && u.has("old")) app.database.dao().getMemoryById(u.getLong("card"))?.let { app.database.dao().updateMemory(it.copy(title = u.getString("old"))) }
+        if (u.has("owed")) u.getJSONArray("owed").let { arr -> val s = com.keepsakeai.app.intents.OwedStore(app); for (k in 0 until arr.length()) s.setSettled(arr.getLong(k)) }
         if (u.has("closed")) TodoStore(app).let { s -> if (s.all().firstOrNull { it.id == u.getLong("closed") }?.done == true) s.toggle(u.getLong("closed")) }
     }
 }

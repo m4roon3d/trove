@@ -76,7 +76,8 @@ object IntentKinds {
             """{"type": "return_item", "subject": what to return and where it's from, "due": last day to return (ISO) or null} for something to return or get refunded""",
             setOf(Evidence.REFUND), setOf(Nudge.BEFORE_DUE), hasDue = true),
         // Money
-        Kind("owe", "money owed", "settled", Group.MONEY, null),
+        // A credit of about the amount asks "settled?" (for shares and loans owed to you).
+        Kind("owe", "money owed", "settled", Group.MONEY, null, setOf(Evidence.CREDIT)),
         Kind("pay_bill", "pay", "paid", Group.MONEY,
             """{"type": "pay_bill", "subject": the bill (e.g. "BESCOM electricity", "credit card"), "amount": number or null, "due": due date (ISO) or null} for a bill to pay""",
             setOf(Evidence.PAYMENT), setOf(Nudge.BEFORE_DUE), hasDue = true),
