@@ -201,12 +201,17 @@ object AgentTools {
                 val text = com.keepsakeai.app.ai.PlaceMarkers.parse(x.optString("text")).text
                 val title = x.optString("title").take(120)
                 val embed = runCatching { app.vectorSearch.embedText("$title $text") }.getOrNull()
+                val extraTags = x.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
                 val id = app.database.dao().insertMemory(
                     MemoryEntity(
                         title = title, rawContent = text, aiSummary = text.lineSequence().firstOrNull { it.isNotBlank() }?.take(200).orEmpty(),
                         collectionName = x.optString("collection").ifBlank { "Plans" }, source = CaptureSource.TEXT_NOTE,
-                        tagsCsv = "agent,${a.agent.name.lowercase(Locale.ROOT)}",
+                        tagsCsv = (listOf("agent", a.agent.name.lowercase(Locale.ROOT)) + extraTags).distinct().joinToString(","),
                         embeddingCsv = embed?.let { app.vectorSearch.encodeVector(it) }.orEmpty(),
+                        photoUrisCsv = x.optString("photos"),
+                        createdAt = x.optLong("created", 0L).takeIf { it > 0 } ?: System.currentTimeMillis(),
+                        lat = if (x.has("lat") && !x.isNull("lat")) x.optDouble("lat") else null,
+                        lng = if (x.has("lng") && !x.isNull("lng")) x.optDouble("lng") else null,
                     )
                 )
                 JSONObject().put("card", id).toString()

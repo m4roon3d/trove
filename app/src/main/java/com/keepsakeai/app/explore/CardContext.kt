@@ -60,7 +60,9 @@ object CardContext {
 
     /** The venue's name from a title like "Bengali desserts at Jollygunj in JP Nagar". */
     fun venueOf(title: String): String =
-        Regex("(?i)\\b(?:at|@)\\s+(.+?)(?:\\s+in\\s+.+)?$").find(title)?.groupValues?.get(1)?.trim()?.ifBlank { null } ?: title
+        Regex("(?i)\\b(?:at|@)\\s+(.+?)(?:\\s+in\\s+.+|,.*)?$").find(title)?.groupValues?.get(1)?.trim()?.ifBlank { null }
+            ?: Regex("(?i)\\bin\\s+([^,]+),").find(title)?.groupValues?.get(1)?.trim()?.ifBlank { null }
+            ?: title
 
     /** The question for a lookup. [area] is the card's place, when known. */
     fun prompt(a: Action, title: String, summary: String, area: String?): String {

@@ -176,6 +176,9 @@ object AgentWork {
         // Look-out: once a week, one web-searched call for release dates, price drops and subscription prices.
         if (on(AgentId.LOOKOUT)) runCatching { LookOut.run(app, force = only == AgentId.LOOKOUT) }
 
+        // Outing journal: photos from one place within a few hours → a journal card to approve.
+        if (on(AgentId.JOURNAL)) runCatching { OutingJournal.run(app) }
+
         // Shortlist comparer: when you've saved several places lately, or shared one saying "compare".
         if (on(AgentId.COMPARE)) runCatching {
             val places = memories.filter {
