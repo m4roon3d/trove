@@ -199,6 +199,9 @@ object AgentWork {
             }
         }
 
+        // Renewals helper: how to renew things that are about to end, started in good time.
+        if (on(AgentId.RENEW)) runCatching { Renewals.run(app) { enough(app, it) } }
+
         // Split & settle: outings with people where you paid. Rules only, no AI.
         if (on(AgentId.SPLIT)) runCatching { SplitSettle.run(app) }
 
