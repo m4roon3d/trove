@@ -170,6 +170,12 @@ object IntentEngine {
     }
 
     private suspend fun writeBack(app: MindSpaceApp, i: IntentEntity, status: String) {
+        // Settled here → settled in Spend's money-owed list too.
+        if (i.kind == "owe" && status == DONE) runCatching {
+            val store = com.keepsakeai.app.intents.OwedStore(app)
+            store.all().filter { !it.settled && it.memoryId == i.memoryId && it.person.equals(i.person, true) && (i.amount == null || it.amount == i.amount) }
+                .forEach { store.setSettled(it.id) }
+        }
         val mid = i.memoryId ?: return
         if (i.kind !in bucketKinds) return
         val dao = app.database.dao()
