@@ -228,6 +228,35 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** A card's next-step lookup (what's good here, places like this, where to watch…), kept on the card. */
+    fun runCardAction(m: MemoryEntity, a: com.keepsakeai.app.explore.CardContext.Action) {
+        if (a.id == "buy") { checkPrices(m); return }
+        if (a.id == "cook") { addIntent("cook", m.title, m.id); return }
+        val label = a.lookup ?: return
+        if (m.id in checkingPrices.value) return
+        checkingPrices.value = checkingPrices.value + m.id
+        viewModelScope.launch {
+            val cc = com.keepsakeai.app.explore.CardContext
+            val area = com.keepsakeai.app.places.PlaceTag.shortPlace(m.rawContent)
+            val q = cc.prompt(a, m.title, m.aiSummary, area)
+            val near = if (m.lat != null && m.lng != null) m.lat to m.lng else null
+            val answer = runCatching {
+                if (cc.usesMaps(a)) app.mindPilotClient.mapsAnswer(q, near) else app.mindPilotClient.webAnswer(q)
+            }.getOrNull()
+            checkingPrices.value = checkingPrices.value - m.id
+            if (answer.isNullOrBlank()) { statusMessage.value = "Couldn't look that up right now"; return@launch }
+            val fresh = dao.observeMemory(m.id).first() ?: return@launch
+            val date = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ENGLISH).format(java.util.Date())
+            val subject = if (cc.usesMaps(a)) cc.venueOf(m.title) else m.title
+            val raw = com.keepsakeai.app.explore.Explorations.setLookup(
+                fresh.rawContent, date, label, subject,
+                com.keepsakeai.app.explore.Explorations.clean(com.keepsakeai.app.ai.PlaceMarkers.parse(answer).text)
+            )
+            saveWithEmbedding(fresh.copy(rawContent = raw))
+            statusMessage.value = "Added to the card"
+        }
+    }
+
     /** Removes one saved exploration from a card. */
     fun removeExploration(m: MemoryEntity, index: Int) {
         viewModelScope.launch { saveWithEmbedding(m.copy(rawContent = com.keepsakeai.app.explore.Explorations.remove(m.rawContent, index))) }

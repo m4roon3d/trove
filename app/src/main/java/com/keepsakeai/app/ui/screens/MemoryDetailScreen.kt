@@ -451,20 +451,33 @@ fun MemoryDetailScreen(viewModel: MindSpaceViewModel, id: Long, onClose: () -> U
                     dismissButton = { TextButton(onClick = { askWho = false }) { Text("Cancel") } }
                 )
             }
-            val wantsToBuy = Regex("(?i)\\b(looking for|want to buy|wanna buy|planning to buy|thinking of (?:buying|getting)|shopping for|buy(?:ing)? an?|compare|vs\\.?)\\b")
-                .containsMatchIn("${m.title} ${m.aiSummary} ${m.rawContent.take(600)}")
-            val isProduct = "product" in m.tagsCsv.split(",").map { it.trim() } ||
-                (m.photoUrisCsv.isNotBlank() && m.collectionName != "Receipts") ||
-                (wantsToBuy && m.source != com.keepsakeai.app.data.local.CaptureSource.EMAIL && m.source != com.keepsakeai.app.data.local.CaptureSource.UPI_MESSAGE)
-            if (isProduct) item {
-                val checking by viewModel.checkingPrices.collectAsState()
-                val busy = m.id in checking
-                val hasPrices = com.keepsakeai.app.explore.Explorations.whereToBuyProduct(m.rawContent) != null
-                GlassButton(
-                    when { busy -> "looking up prices…"; hasPrices -> "check prices again"; else -> "find where to buy" },
-                    onClick = { if (!busy) viewModel.checkPrices(m) },
-                    modifier = Modifier.fillMaxWidth()
+            // Next steps that fit what the card is: a meal out, a thing to buy, a film, a place…
+            item {
+                val allIntents by viewModel.intents.collectAsState()
+                val kinds = allIntents.filter { it.memoryId == m.id }.map { it.kind }.toSet()
+                val cc = com.keepsakeai.app.explore.CardContext
+                val kind = cc.kind(
+                    m.title, m.aiSummary, m.tagsCsv, m.rawContent, m.collectionName,
+                    hasPhotos = m.photoUrisCsv.isNotBlank(),
+                    hasPlace = m.lat != null || "Location:" in m.rawContent,
+                    fromInbox = m.source == com.keepsakeai.app.data.local.CaptureSource.EMAIL || m.source == com.keepsakeai.app.data.local.CaptureSource.UPI_MESSAGE,
+                    intentKinds = kinds,
                 )
+                val actions = cc.actions(kind)
+                if (actions.isNotEmpty()) {
+                    val checking by viewModel.checkingPrices.collectAsState()
+                    val busy = m.id in checking
+                    val done = com.keepsakeai.app.explore.Explorations.split(m.rawContent).second.map { it.question.substringBefore(":") }.toSet()
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+                        actions.forEach { a ->
+                            val again = a.lookup != null && a.lookup in done
+                            Pill(
+                                when { busy -> "looking…"; again -> a.label + " ↻"; else -> a.label }, false,
+                                { if (!busy) viewModel.runCardAction(m, a) }
+                            )
+                        }
+                    }
+                }
             }
         }
 
