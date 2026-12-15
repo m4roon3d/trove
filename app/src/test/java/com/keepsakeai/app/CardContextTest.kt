@@ -33,5 +33,7 @@ class CardContextTest {
         assertEquals("Jollygunj", CardContext.venueOf("Bengali Desserts at Jollygunj in JP Nagar"))
         assertEquals("Cafe Petriqor", CardContext.venueOf("Nasi Goreng at Cafe Petriqor"))
         assertEquals("Toit", CardContext.venueOf("Toit"))
+        assertEquals("Jollygunj", CardContext.venueOf("Lunch Spread in Jollygunj, JP Nagar"))
+        assertEquals("Jollygunj", CardContext.venueOf("Decor at Jollygunj, J P Nagar"))
     }
 }
