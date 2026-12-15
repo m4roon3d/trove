@@ -176,6 +176,29 @@ object AgentWork {
         // Look-out: once a week, one web-searched call for release dates, price drops and subscription prices.
         if (on(AgentId.LOOKOUT)) runCatching { LookOut.run(app, force = only == AgentId.LOOKOUT) }
 
+        // Weekend planner: Friday afternoon/evening (or Saturday morning if missed), once a week.
+        if (on(AgentId.WEEKEND)) runCatching {
+            val hour = java.time.LocalTime.now(zone).hour
+            val window = (today.dayOfWeek == DayOfWeek.FRIDAY && hour >= 15) || (today.dayOfWeek == DayOfWeek.SATURDAY && hour < 11)
+            val sat = if (today.dayOfWeek == DayOfWeek.FRIDAY) today.plusDays(1) else today
+            val wk = "${sat.get(IsoFields.WEEK_BASED_YEAR)}w${sat.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+            if ((window || only == AgentId.WEEKEND) && enough(app, 9) && inbox.firstTime("weekend:$wk")) {
+                val fmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+                val sun = sat.plusDays(1)
+                AgentRunner.run(
+                    app, AgentId.WEEKEND,
+                    "Plan the user's weekend, ${sat.format(fmt)} and ${sun.format(fmt)}, near where they are. Read their open_list (things they want " +
+                        "to do, and their food & drink taste), the weather for both days, and upcoming for anything already fixed. Pick 3 to 5 things " +
+                        "across the two days from their own list, with a meal out that fits their taste; use maps_search to check each place is open " +
+                        "that day and roughly where it is, and keep each day in one part of town. If rain is likely, favour indoor things. Say who " +
+                        "to go with when the list names someone. Save ONE card titled \"Your weekend, ${sat.format(java.time.format.DateTimeFormatter.ofPattern("d", Locale.ENGLISH))}–" +
+                        "${sun.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))}\" in collection Plans: a short plan per day with times, " +
+                        "why each pick, and one backup idea. Keep the \"Places from Google Maps\" line. Don't add reminders or calendar events.",
+                    maxSteps = 9, keyPrefix = "weekend:$wk",
+                )
+            }
+        }
+
         // Outing journal: photos from one place within a few hours → a journal card to approve.
         if (on(AgentId.JOURNAL)) runCatching { OutingJournal.run(app) }
 

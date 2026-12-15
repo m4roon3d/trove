@@ -63,6 +63,8 @@ object AgentTools {
             fn("maps_search", "Google Maps lookup for real places: stays, restaurants, sights and shops in or near a place, with rating, price, " +
                 "opening hours and closed days. Name the town, e.g. \"3 well-rated mid-range stays near Yercaud lake\" or \"is Lady's Seat open on Monday\".",
                 mapOf("query" to ("string" to "what to find, with the town")), listOf("query")),
+            fn("open_list", "Things the user wants to do some day: films and shows to watch, places to try, books, music, dishes to cook, events, people to meet. " +
+                "Also their food & drink taste.", emptyMap()),
             fn("person", "What the user has saved about a person: notes and related cards.", mapOf("name" to ("string" to "their name")), listOf("name")),
             // Changing tools: these wait for the user.
             fn("add_todo", "Propose a to-do.", mapOf("text" to ("string" to "the to-do"), "due" to ("string" to "optional due date yyyy-MM-dd"), "why" to ("string" to "one short reason")), listOf("text")),
@@ -146,6 +148,16 @@ object AgentTools {
                 }
                 "web_search" -> app.mindPilotClient.webAnswer(a.optString("query"))?.take(3000) ?: "Web search isn't available right now."
                 "maps_search" -> app.mindPilotClient.mapsAnswer(a.optString("query"))?.take(3500) ?: "Maps search isn't available right now."
+                "open_list" -> {
+                    val kinds = setOf("watch", "try_place", "read", "listen", "cook", "event", "meet", "photograph", "visit", "learn")
+                    val open = app.database.dao().openIntents().filter { it.kind in kinds }.take(40)
+                    val taste = com.keepsakeai.app.explore.TasteProfile.line(
+                        com.keepsakeai.app.explore.TasteProfile.build(app.database.dao().getRecentMemories(800))
+                    )
+                    (if (open.isEmpty()) "Nothing on the list." else open.joinToString("\n") { i ->
+                        "- ${i.kind}: ${i.subject}" + (i.place?.let { " ($it)" } ?: "") + (i.person?.let { " with $it" } ?: "") + (i.memoryId?.let { " [card #$it]" } ?: "")
+                    }) + if (taste.isNotBlank()) "\n\n$taste" else ""
+                }
                 "person" -> {
                     val n = a.optString("name").lowercase(Locale.ROOT)
                     val e = EntityStore(app).all().filter { it.type == "person" && (n in it.name.lowercase(Locale.ROOT) || it.name.lowercase(Locale.ROOT) in n) }
