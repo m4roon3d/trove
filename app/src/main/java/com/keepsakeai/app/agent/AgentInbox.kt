@@ -12,6 +12,7 @@ enum class AgentId(val label: String, val emoji: String, val about: String) {
     TRIP("Trip agent", "🧳", "Before a trip: plan, weather, packing, check-in reminders, saved places there."),
     FOLLOWUP("Follow-ups", "🔁", "Promises in your notes (\"call him Friday\") turned into to-dos."),
     PEOPLE("People", "🎂", "Gift ideas before birthdays, from what you've saved about them."),
+    JOURNAL("Outing journal", "📓", "After photos from a café, restaurant or place, offers a short journal entry with the photos, who you were with and what you spent."),
     LOOKOUT("Look-out", "🔭", "Weekly web check on your lists: release dates, price drops on things you want, subscription price rises."),
     TIDY("Weekly tidy-up", "🧹", "Duplicates, poor titles, stale to-dos, and a short review of your week."),
 }
@@ -101,6 +102,8 @@ class AgentInbox(context: Context) {
         return true
     }
     fun forget(key: String) = prefs.edit().remove("once_$key").apply()
+    /** Whether [firstTime] has already been used for [key], without using it. */
+    fun seen(key: String) = prefs.getBoolean("once_$key", false)
 
     fun lastRun(name: String) = prefs.getLong("last_$name", 0L)
     fun markRun(name: String, at: Long = System.currentTimeMillis()) = prefs.edit().putLong("last_$name", at).apply()
