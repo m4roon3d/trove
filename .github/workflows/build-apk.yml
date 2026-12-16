@@ -50,7 +50,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: keepsake AI debug build ${{ github.run_number }}
-          body: Debug APK built from ${{ github.sha }}. Download app-debug.apk and install on your phone.
+          # Tag the commit that was actually built, not main.
+          target_commitish: ${{ github.sha }}
+          name: trove ${{ github.ref_name == 'main' && 'build' || 'test build' }} ${{ github.run_number }}${{ github.ref_name != 'main' && format(' ({0})', github.ref_name) || '' }}
+          body: Debug APK built from ${{ github.ref_name }} at ${{ github.sha }}. ${{ github.ref_name != 'main' && 'Test build of a branch that is not merged yet.' || 'Built from main.' }} Download app-debug.apk and install on your phone.
           files: app/build/outputs/apk/debug/app-debug.apk
-          make_latest: true
+          # Only main is "latest"; branch builds are test builds (pre-releases).
+          prerelease: ${{ github.ref_name != 'main' }}
+          make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
