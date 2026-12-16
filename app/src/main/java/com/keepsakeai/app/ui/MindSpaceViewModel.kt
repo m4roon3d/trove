@@ -1868,7 +1868,36 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             calendarEvents.value = withContext(Dispatchers.IO) {
                 com.keepsakeai.app.calendar.CalendarReader.events(app, start, start + 14L * 24 * 60 * 60 * 1000)
             }
+            refreshAgenda()
         }
+    }
+
+    // ── Agenda: calendar and trove together, day by day ──────────
+    val agenda = MutableStateFlow<List<com.keepsakeai.app.agenda.Agenda.Day>>(emptyList())
+
+    fun refreshAgenda() {
+        viewModelScope.launch {
+            val trips = withContext(Dispatchers.IO) {
+                runCatching { dao.getRecentMemories(1500).mapNotNull { com.keepsakeai.app.travel.Trips.tripFor(app, it) } }.getOrDefault(emptyList())
+            }
+            val open = withContext(Dispatchers.IO) { dao.openIntents() }
+            agenda.value = withContext(Dispatchers.Default) {
+                com.keepsakeai.app.agenda.Agenda.build(
+                    java.time.LocalDate.now(), 14, calendarEvents.value, reminderStore.all(), todoStore.all(), open,
+                    trips, weather.value?.days.orEmpty(),
+                )
+            }
+        }
+    }
+
+    /** "done" on an agenda line: ticks the to-do, closes the intent, or dismisses the reminder. */
+    fun agendaDone(i: com.keepsakeai.app.agenda.Agenda.Item) {
+        when {
+            i.todoId != null -> toggleTodo(i.todoId)
+            i.intentId != null -> setIntentStatus(i.intentId, com.keepsakeai.app.intents.engine.IntentMatch.DONE)
+            i.reminderId != null -> reminderStore.all().firstOrNull { it.id == i.reminderId }?.let { dismissReminder(it) }
+        }
+        viewModelScope.launch { kotlinx.coroutines.delay(400); refreshAgenda() }
     }
 
     init { refreshCalendar() }
