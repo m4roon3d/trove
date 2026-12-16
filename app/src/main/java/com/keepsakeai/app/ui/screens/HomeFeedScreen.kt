@@ -302,6 +302,7 @@ fun HomeFeedScreen(
                 HubView.IMPORTS -> importItems(allMemories, onOpen = { viewModel.openMemory(it) })
                 HubView.PHONE -> phoneItems(viewModel)
                 HubView.AGENTS -> agentItems(viewModel)
+                HubView.AGENDA -> agendaItems(viewModel)
                 HubView.THREADS -> threadItems(allMemories, onAsk = { q -> viewModel.pilotDraft.value = q; onOpenPilot() }, onOpen = { viewModel.openMemory(it) })
                 else -> {}
             }
