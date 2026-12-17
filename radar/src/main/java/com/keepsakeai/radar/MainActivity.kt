@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -218,10 +220,10 @@ private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveL
                 TroveStrip(link, "Linked with trove: it sends the heads-ups and renewal guides.", "Install trove for heads-ups before things end.")
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Count("Ending in 30 days", soon, if (soon > 0) Look.warn else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                    Count("Recently ended", ended, if (ended > 0) Look.bad else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                    Count("Tracked", items.size, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Count("Ending in 30 days", soon, if (soon > 0) Look.warn else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
+                    Count("Recently ended", ended, if (ended > 0) Look.bad else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
+                    Count("Tracked", items.size, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             if (fromTrove.isNotEmpty()) {
@@ -259,7 +261,13 @@ private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveL
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(i.name, style = MaterialTheme.typography.titleMedium)
-                                    Muted((if (i.kind == "warranty") "Warranty ends " else "Renews by ") + fmtDate(i.endsMillis))
+                                    Muted(
+                                        when {
+                                            Radar.status(i, now) == Status.ENDED -> (if (i.kind == "warranty") "Warranty ended " else "Lapsed ") + fmtDate(i.endsMillis)
+                                            i.kind == "warranty" -> "Warranty ends " + fmtDate(i.endsMillis)
+                                            else -> "Renew by " + fmtDate(i.endsMillis)
+                                        }
+                                    )
                                 }
                                 statusChip(i, now)
                             }
