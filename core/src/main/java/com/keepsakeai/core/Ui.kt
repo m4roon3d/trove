@@ -70,7 +70,7 @@ fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) { Column(Modifier.padding(16.dp), content = content) }  // Surface passes the modifier's height through
+    ) { Column(Modifier.padding(16.dp), content = content) }
 }
 
 @Composable

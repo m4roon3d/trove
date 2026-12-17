@@ -25,15 +25,15 @@ seed $T reminders.xml
 seed $M meter.xml
 seed $R radar.xml
 
-# Meter Mate
+# Meter Mate (swipes start well above the gesture bar, which would go Home)
 adb shell monkey -p $M -c android.intent.category.LAUNCHER 1; shot meter-home 10
-adb shell input swipe 540 1900 540 700 600; shot meter-readings
+adb shell input swipe 540 1500 540 600 600; shot meter-readings
 tap "Setup"; shot meter-setup 4
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # Radar
 adb shell monkey -p $R -c android.intent.category.LAUNCHER 1; shot radar-home 10
-adb shell input swipe 540 1900 540 800 600; shot radar-home-2
+adb shell input swipe 540 1500 540 700 600; shot radar-home-2
 tap "Samsung 55in TV"; shot radar-detail 4
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Add"; shot radar-add 4
@@ -43,6 +43,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell "run-as $T cat shared_prefs/reminders.xml" > out/trove-reminders.txt || true
 adb shell am force-stop $T
 adb shell monkey -p $T -c android.intent.category.LAUNCHER 1; shot trove-home 25
+adb shell input swipe 540 1400 540 700 600; shot trove-home-2
 
 adb logcat -d > out/logcat.txt
 grep -E "FATAL EXCEPTION" -A25 out/logcat.txt > out/crashes.txt || echo "none" > out/crashes.txt
