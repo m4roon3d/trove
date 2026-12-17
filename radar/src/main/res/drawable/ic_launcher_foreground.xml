@@ -1,8 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Radar mark: a shield (warranty cover) holding a radar sweep with a blip (something coming up). Same geometry as RadarMark in core/Marks.kt. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#5C5340" android:strokeWidth="2" android:fillColor="#00000000"
-        android:pathData="M54,30 a24,24 0 1,0 0.01,0 Z M54,42 a12,12 0 1,0 0.01,0 Z" />
-    <path android:fillColor="#C9B07A" android:pathData="M54,54 L54,30 A24,24 0 0,1 74.8,42 Z" />
-    <path android:fillColor="#E6D8B5" android:pathData="M66,44 a3,3 0 1,0 0.01,0 Z" />
+    <path
+        android:pathData="M54,31 L74,38.5 L74,54 C74,66.5 65.5,75.5 54,81 C42.5,75.5 34,66.5 34,54 L34,38.5 Z"
+        android:fillColor="#1A6EE7B7" />
+    <path
+        android:pathData="M54,31 L74,38.5 L74,54 C74,66.5 65.5,75.5 54,81 C42.5,75.5 34,66.5 34,54 L34,38.5 Z"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="35" android:startY="32" android:endX="73" android:endY="80">
+                <item android:offset="0" android:color="#FF6EE7B7"/>
+                <item android:offset="1" android:color="#FF22C55E"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M42.5,56a11.5,11.5 0 1,0 23.0,0a11.5,11.5 0 1,0 -23.0,0z"
+        android:strokeColor="#73D1FAE5"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M48.5,56a5.5,5.5 0 1,0 11.0,0a5.5,5.5 0 1,0 -11.0,0z"
+        android:strokeColor="#73D1FAE5"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M54,56 L54,44.5 A11.5,11.5 0 0,1 64.6,51.6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="45" android:endX="64" android:endY="56">
+                <item android:offset="0" android:color="#E6A7F3D0"/>
+                <item android:offset="1" android:color="#26A7F3D0"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M52.4,56a1.6,1.6 0 1,0 3.2,0a1.6,1.6 0 1,0 -3.2,0z"
+        android:fillColor="#FFECFDF5" />
+    <path
+        android:pathData="M58.300000000000004,49.4a2.3,2.3 0 1,0 4.6,0a2.3,2.3 0 1,0 -4.6,0z"
+        android:fillColor="#FFFDE047" />
 </vector>

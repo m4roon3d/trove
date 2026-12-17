@@ -33,6 +33,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 
 # Radar
 adb shell monkey -p $R -c android.intent.category.LAUNCHER 1; shot radar-home 10
+tap "Settings"; shot radar-settings 4
+adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell input swipe 540 1500 540 700 600; shot radar-home-2
 tap "Samsung 55in TV"; shot radar-detail 4
 adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -44,6 +46,10 @@ adb shell "run-as $T cat shared_prefs/reminders.xml" > out/trove-reminders.txt |
 adb shell am force-stop $T
 adb shell monkey -p $T -c android.intent.category.LAUNCHER 1; shot trove-home 25
 adb shell input swipe 540 1400 540 700 600; shot trove-home-2
+
+# The launcher icons, in the app drawer.
+adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input swipe 540 1500 540 300 300; shot app-drawer 4
+adb shell input keyevent KEYCODE_HOME
 
 adb logcat -d > out/logcat.txt
 grep -E "FATAL EXCEPTION" -A25 out/logcat.txt > out/crashes.txt || echo "none" > out/crashes.txt

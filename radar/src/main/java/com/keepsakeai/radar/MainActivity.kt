@@ -83,6 +83,16 @@ import com.keepsakeai.core.TroveExpiry
 import com.keepsakeai.core.TroveLink
 import com.keepsakeai.core.TroveLinkContract
 import com.keepsakeai.core.TroveStrip
+import com.keepsakeai.core.CompanionHeader
+import com.keepsakeai.core.LabeledField
+import com.keepsakeai.app.ui.components.GlassButton
+import com.keepsakeai.app.ui.components.GradientButton
+import com.keepsakeai.core.RadarMark
+import com.keepsakeai.core.LookPicker
+import androidx.compose.material.icons.outlined.Settings
+import com.keepsakeai.app.ui.components.Pill
+import com.keepsakeai.app.ui.theme.LocalFlow
+import androidx.compose.material.icons.outlined.Close
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,7 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { LookTheme { RadarApp() } }
+        setContent { LookTheme(defaultPalette = "harbour") { RadarApp() } }
     }
 }
 
@@ -108,6 +118,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class Detail(val id: Long) : Screen
     data class Edit(val item: Item, val back: Screen) : Screen
+    data object Settings : Screen
 }
 
 @Composable
@@ -180,7 +191,9 @@ private fun RadarApp() {
                         Screen.Home,
                     )
                 },
+                settings = { screen = Screen.Settings },
             )
+            Screen.Settings -> SettingsScreen(keys, link, back = { screen = Screen.Home })
             is Screen.Detail -> {
                 val item = items.firstOrNull { it.id == s.id }
                 if (item == null) androidx.compose.runtime.LaunchedEffect(s) { screen = Screen.Home }
@@ -200,12 +213,12 @@ private fun statusChip(i: Item, now: Long) {
         Status.ENDED -> Chip("Ended", Look.bad)
         Status.SOON -> Chip(when (d) { 0 -> "Today"; 1 -> "1 day"; else -> "$d days" }, Look.warn)
         Status.LATER -> Chip(if (d!! > 60) "${d / 30} months" else "$d days", Look.good)
-        Status.NO_DATE -> Chip("No date", MaterialTheme.colorScheme.onSurfaceVariant)
+        Status.NO_DATE -> Chip("No date", LocalFlow.current.muted)
     }
 }
 
 @Composable
-private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveLink, open: (Item) -> Unit, add: () -> Unit, adopt: (TroveExpiry) -> Unit) {
+private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveLink, open: (Item) -> Unit, add: () -> Unit, adopt: (TroveExpiry) -> Unit, settings: () -> Unit) {
     val now = System.currentTimeMillis()
     val soon = items.count { Radar.status(it, now) == Status.SOON }
     val ended = items.count { Radar.status(it, now) == Status.ENDED }
@@ -214,16 +227,16 @@ private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveL
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
             item {
-                Text("Radar", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
-                Muted("Warranties, renewals and the paperwork behind them.")
-                Spacer(Modifier.height(12.dp))
+                CompanionHeader("warranties & renewals", "Radar", { RadarMark() }) {
+                    IconButton(settings) { Icon(Icons.Outlined.Settings, "Settings", tint = LocalFlow.current.muted) }
+                }
                 TroveStrip(link, "Linked with trove: it sends the heads-ups and renewal guides.", "Install trove for heads-ups before things end.")
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Count("Ending in 30 days", soon, if (soon > 0) Look.warn else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
-                    Count("Recently ended", ended, if (ended > 0) Look.bad else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
-                    Count("Tracked", items.size, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxHeight())
+                    Count("Ending in 30 days", soon, if (soon > 0) Look.warn else LocalFlow.current.text, Modifier.weight(1f).fillMaxHeight())
+                    Count("Recently ended", ended, if (ended > 0) Look.bad else LocalFlow.current.text, Modifier.weight(1f).fillMaxHeight())
+                    Count("Tracked", items.size, LocalFlow.current.text, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             if (fromTrove.isNotEmpty()) {
@@ -277,11 +290,7 @@ private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveL
             }
             item { Spacer(Modifier.height(96.dp)) }
         }
-        ExtendedFloatingActionButton(
-            onClick = add, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Add") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-        )
+        GradientButton("Add", add, Modifier.align(Alignment.BottomEnd).padding(20.dp), icon = Icons.Outlined.Add)
     }
 }
 
@@ -359,12 +368,12 @@ private fun DetailScreen(thing: Item, store: RadarStore, back: () -> Unit, edit:
                     Text(c.type, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Muted(fmtDate(c.atMillis))
                     IconButton({ store.deleteClaim(c.id); claims = store.claimsFor(thing.id) }, Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.Delete, "Delete", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Outlined.Delete, "Delete", Modifier.size(18.dp), tint = LocalFlow.current.muted)
                     }
                 }
                 listOfNotNull(c.ref.takeIf { it.isNotBlank() }?.let { "Ref $it" }, c.cost.takeIf { it.isNotBlank() }, c.notes.takeIf { it.isNotBlank() })
                     .forEach { Muted(it) }
-                HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(Modifier.padding(top = 8.dp), color = LocalFlow.current.divider)
             }
         }
         item { Spacer(Modifier.height(40.dp)) }
@@ -480,22 +489,17 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(cancel) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                Text(if (start.name.isBlank()) "Add" else "Edit", style = MaterialTheme.typography.titleLarge)
+            CompanionHeader("radar", if (start.name.isBlank()) "Add something" else "Edit", { RadarMark() }) {
+                IconButton(cancel) { Icon(Icons.Outlined.Close, "Close", tint = LocalFlow.current.muted) }
             }
         }
         item {
             Panel {
                 Text("Scan to fill in", style = MaterialTheme.typography.titleMedium)
-                Muted("A bill, invoice, warranty card or policy. Gemini reads the dates; the photo stays with the draft.")
+                Muted("A bill, invoice, warranty card or policy. Gemini reads the dates; the photo stays with the item.")
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton({ val (f, uri) = Photos.newCameraFile(context, "bill"); cameraFile = f; camera.launch(uri) }, Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("Snap")
-                    }
-                    OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.Photo, null); Spacer(Modifier.width(8.dp)); Text("Gallery")
-                    }
+                    GradientButton("Snap", { val (f, uri) = Photos.newCameraFile(context, "bill"); cameraFile = f; camera.launch(uri) }, Modifier.weight(1f), icon = Icons.Outlined.CameraAlt)
+                    GlassButton("Gallery", { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), icon = Icons.Outlined.Photo)
                 }
                 if (busy) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Muted("Reading…")
@@ -506,13 +510,13 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
         item { TextBox("Name", draft.name) { v -> draft = draft.copy(name = v, group = if (start.name.isBlank()) Radar.guessGroup(v).let { g -> if (g == Group.OTHER) Group.HOME else g } else draft.group) } }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Group.entries.forEach { g -> FilterChip(draft.group == g, { draft = draft.copy(group = g) }, label = { Text(g.label) }) }
+                Group.entries.forEach { g -> Pill(g.label, draft.group == g, { draft = draft.copy(group = g) }, Modifier.padding(bottom = 6.dp)) }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(draft.kind == "warranty", { draft = draft.copy(kind = "warranty") }, label = { Text("Warranty") })
-                FilterChip(draft.kind == "renewal", { draft = draft.copy(kind = "renewal") }, label = { Text("Renewal") })
+                Pill("Warranty", draft.kind == "warranty", { draft = draft.copy(kind = "warranty") })
+                Pill("Renewal", draft.kind == "renewal", { draft = draft.copy(kind = "renewal") })
             }
         }
         item {
@@ -523,13 +527,13 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
                 }
                 if (draft.kind == "warranty") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(months, { months = it.filter(Char::isDigit).take(3) }, Modifier.weight(1f), label = { Text("Cover in months") }, singleLine = true)
+                        LabeledField("Cover in months", months, Modifier.weight(1f), keyboard = androidx.compose.ui.text.input.KeyboardType.Number) { months = it.filter(Char::isDigit).take(3) }
                         TextButton(enabled = draft.purchaseMillis > 0 && months.isNotBlank(), onClick = {
                             draft = draft.copy(endsMillis = Radar.endFrom(draft.purchaseMillis, months.toInt()))
                         }) { Text("Work out end") }
                     }
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = LocalFlow.current.divider)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Muted(if (draft.kind == "warranty") "Warranty ends" else "Expires"); Text(fmtDate(draft.endsMillis), style = MaterialTheme.typography.titleMedium) }
                     TextButton({ picking = "ends" }) { Text("Set") }
@@ -544,11 +548,11 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
         item { TextBox("Service phone, email or site", draft.serviceContact) { draft = draft.copy(serviceContact = it) } }
         item { TextBox("Notes", draft.notes, single = false) { draft = draft.copy(notes = it) } }
         item {
-            Button(
-                enabled = draft.name.isNotBlank() && !busy,
+            GradientButton(
+                "Save", enabled = draft.name.isNotBlank() && !busy,
                 onClick = { save(draft.copy(name = draft.name.trim())) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            ) { Text("Save") }
+            )
         }
     }
     picking?.let { which ->
@@ -562,5 +566,31 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
 
 @Composable
 private fun TextBox(label: String, value: String, single: Boolean = true, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = single)
+    LabeledField(label, value, Modifier.fillMaxWidth(), singleLine = single, onChange = onChange)
+}
+
+// ── Settings: this app's own Gemini key and look ─────────────────────────────────────────
+
+@Composable
+private fun SettingsScreen(keys: Keys, link: TroveLink, back: () -> Unit) {
+    val fromTrove = remember { keys.gemini()?.second == "trove" }
+    var own by remember { mutableStateOf(keys.ownGemini) }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            CompanionHeader("radar", "Settings", { RadarMark() }) {
+                IconButton(back) { Icon(Icons.Outlined.Close, "Close", tint = LocalFlow.current.muted) }
+            }
+        }
+        item { SectionTitle("Gemini") }
+        item {
+            Panel {
+                if (fromTrove) Muted("Using the Gemini key from trove. Add one here to use your own instead.")
+                else Muted(if (link.available()) "trove has no Gemini key yet. Add one here to scan bills and cards." else "Add a Gemini key to scan bills and cards.")
+                LabeledField("Gemini API key", own, Modifier.padding(top = 10.dp), secret = true) { own = it; keys.ownGemini = it }
+            }
+        }
+        item { SectionTitle("Look") }
+        item { LookPicker() }
+        item { Spacer(Modifier.height(40.dp)) }
+    }
 }

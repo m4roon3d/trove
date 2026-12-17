@@ -5,8 +5,8 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * The Gemini key for a companion app: trove's when trove is linked, so it's set once; otherwise one pasted into
- * this app, kept encrypted on the phone.
+ * The Gemini key for a companion app: its own, if you've added one (kept encrypted on the phone); otherwise,
+ * for convenience, the one saved in trove.
  */
 class Keys(context: Context, private val link: TroveLink) {
     private val prefs = runCatching {
@@ -24,8 +24,7 @@ class Keys(context: Context, private val link: TroveLink) {
 
     /** Where the key in use comes from: "trove", "this app" or null when there's none. */
     fun gemini(): Pair<String, String>? {
-        val fromTrove = link.keys().first
-        if (fromTrove.isNotBlank()) return fromTrove to "trove"
-        return ownGemini.takeIf { it.isNotBlank() }?.let { it to "this app" }
+        ownGemini.takeIf { it.isNotBlank() }?.let { return it to "this app" }
+        return link.keys().first.takeIf { it.isNotBlank() }?.let { it to "trove" }
     }
 }

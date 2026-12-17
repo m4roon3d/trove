@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.keepsakeai.app.R
+import com.keepsakeai.core.R
 
 /** Plus Jakarta Sans for headings and big numbers: rounder and with more character than the body face. */
 val Jakarta = FontFamily(

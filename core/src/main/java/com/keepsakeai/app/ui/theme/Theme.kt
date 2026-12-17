@@ -248,9 +248,10 @@ object ThemeStore {
     var lng by mutableStateOf<Double?>(null)
         private set
 
-    fun load(context: Context) {
+    /** Reads this app's own saved look. [defaultPalette] is the look an app starts with (trove: Lagoon). */
+    fun load(context: Context, defaultPalette: String? = null) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        palette = Palettes.byId(p.getString("palette", null))
+        palette = Palettes.byId(p.getString("palette", defaultPalette))
         // "Auto" used to mean "follow the phone" (stored as SYSTEM); it now means sunset to sunrise.
         val stored = p.getString("mode2", null) ?: p.getString("mode", null)?.let { if (it == "SYSTEM") "AUTO" else it }
         mode = runCatching { ThemeMode.valueOf(stored ?: "AUTO") }.getOrDefault(ThemeMode.AUTO)
