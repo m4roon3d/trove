@@ -94,6 +94,8 @@ android {
 }
 
 dependencies {
+    // Shared with the companion apps (Meter Mate, Radar): the trove link contract.
+    implementation(project(":core"))
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Photos the camera writes for Meter Mate and Radar. -->
+    <files-path name="photos" path="photos/" />
+</paths>

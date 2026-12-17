@@ -213,6 +213,12 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The link with Meter Mate and Radar: only apps signed with trove's key can use it. -->
+        <provider
+            android:name=".link.TroveLinkProvider"
+            android:authorities="${applicationId}.link"
+            android:exported="true"
+            android:permission="com.keepsakeai.permission.TROVE_LINK" />
         <!-- Lets the system camera app write the photo Snapsake then reads -->
         <provider
             android:name="androidx.core.content.FileProvider"

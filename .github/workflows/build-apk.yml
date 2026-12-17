@@ -53,8 +53,11 @@ jobs:
           # Tag the commit that was actually built, not main.
           target_commitish: ${{ github.sha }}
           name: trove ${{ github.ref_name == 'main' && 'build' || 'test build' }} ${{ github.run_number }}${{ github.ref_name != 'main' && format(' ({0})', github.ref_name) || '' }}
-          body: Debug APK built from ${{ github.ref_name }} at ${{ github.sha }}. ${{ github.ref_name != 'main' && 'Test build of a branch that is not merged yet.' || 'Built from main.' }} Download app-debug.apk and install on your phone.
-          files: app/build/outputs/apk/debug/app-debug.apk
+          body: Debug APK built from ${{ github.ref_name }} at ${{ github.sha }}. ${{ github.ref_name != 'main' && 'Test build of a branch that is not merged yet.' || 'Built from main.' }} Download app-debug.apk (trove), metermate-debug.apk (Meter Mate) and radar-debug.apk (Radar) and install on your phone.
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            metermate/build/outputs/apk/debug/metermate-debug.apk
+            radar/build/outputs/apk/debug/radar-debug.apk
           # Only main is "latest"; branch builds are test builds (pre-releases).
           prerelease: ${{ github.ref_name != 'main' }}
           make_latest: ${{ github.ref_name == 'main' && 'true' || 'false' }}
