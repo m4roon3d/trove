@@ -258,6 +258,31 @@ object ThemeStore {
         if (p.contains("lat")) { lat = p.getFloat("lat", 0f).toDouble(); lng = p.getFloat("lng", 0f).toDouble() }
     }
 
+    /**
+     * Takes trove's look without saving it, for the companion apps (Meter Mate, Radar): they read trove's
+     * palette, mode, festive touches and rough location over the trove link each time they open.
+     */
+    fun adopt(paletteId: String?, modeName: String?, festiveOn: Boolean, latitude: Double?, longitude: Double?) {
+        palette = Palettes.byId(paletteId)
+        mode = runCatching { ThemeMode.valueOf(modeName ?: "AUTO") }.getOrDefault(ThemeMode.AUTO)
+        festive = festiveOn
+        lat = latitude
+        lng = longitude
+    }
+
+    /** What [adopt] needs, read from trove's saved choice (trove's side of the link). */
+    fun saved(context: Context): Map<String, Any?> {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = p.getString("mode2", null) ?: p.getString("mode", null)?.let { if (it == "SYSTEM") "AUTO" else it }
+        return mapOf(
+            "palette" to (p.getString("palette", null) ?: Palettes.Lagoon.id),
+            "mode" to (stored ?: "AUTO"),
+            "festive" to p.getBoolean("festive", true),
+            "lat" to if (p.contains("lat")) p.getFloat("lat", 0f).toDouble() else null,
+            "lng" to if (p.contains("lng")) p.getFloat("lng", 0f).toDouble() else null,
+        )
+    }
+
     fun noteLocation(context: Context, latitude: Double, longitude: Double) {
         lat = latitude
         lng = longitude

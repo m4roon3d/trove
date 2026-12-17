@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import com.keepsakeai.core.Chip
 import com.keepsakeai.core.Gemini
 import com.keepsakeai.core.Keys
 import com.keepsakeai.core.Look
@@ -71,6 +70,20 @@ import com.keepsakeai.core.Panel
 import com.keepsakeai.core.Photos
 import com.keepsakeai.core.SectionTitle
 import com.keepsakeai.core.TroveStrip
+import com.keepsakeai.core.CompanionHeader
+import com.keepsakeai.core.LabeledField
+import com.keepsakeai.app.ui.components.FillBar
+import com.keepsakeai.app.ui.components.GlassButton
+import com.keepsakeai.app.ui.components.GradientButton
+import com.keepsakeai.app.ui.components.GradientCard
+import com.keepsakeai.app.ui.components.MarkGlyph
+import com.keepsakeai.app.ui.theme.Flow
+import com.keepsakeai.app.ui.theme.LocalFlow
+import com.keepsakeai.app.ui.theme.Ts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,7 +100,7 @@ class MainActivity : ComponentActivity() {
         MeterWatch.schedule(this)
         // Fresh trove card on every open (a new cycle, trove installed since, a dismissed card).
         lifecycleScope.launch(Dispatchers.IO) { MeterWatch.sync(applicationContext) }
-        setContent { LookTheme { MeterApp() } }
+        setContent { LookTheme(MeterWatch.link(this)) { MeterApp() } }
     }
 }
 
@@ -208,19 +221,16 @@ private fun HomeScreen(
     var confirmDelete by remember { mutableStateOf<Reading?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Meter Mate", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                IconButton(onSetup) { Icon(Icons.Outlined.Settings, "Setup") }
+            CompanionHeader("bill cycle ${dayFmt.format(Date(plan.startMillis))} to ${dayFmt.format(Date(c.endMillis))}", "Meter Mate", MarkGlyph.BOLT) {
+                IconButton(onSetup) { Icon(Icons.Outlined.Settings, "Setup", tint = LocalFlow.current.muted) }
             }
-            Muted("Bill cycle from ${dayFmt.format(Date(plan.startMillis))} to ${dayFmt.format(Date(c.endMillis))}")
-            Spacer(Modifier.height(12.dp))
             TroveStrip(link, "Linked with trove: warnings show on your trove Home.", "Install trove to see warnings in its feed.")
         }
         item { CycleCard(plan, c) }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onSnap, Modifier.weight(1f)) { Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("Snap meter") }
-                OutlinedButton(onType, Modifier.weight(1f)) { Icon(Icons.Outlined.Edit, null); Spacer(Modifier.width(8.dp)); Text("Type it") }
+                GradientButton("Snap meter", onSnap, Modifier.weight(1f), icon = Icons.Outlined.CameraAlt)
+                GlassButton("Type it", onType, Modifier.weight(1f), icon = Icons.Outlined.Edit)
             }
         }
         val daily = MeterMath.daily(readings).takeLast(20)
@@ -236,7 +246,7 @@ private fun HomeScreen(
                     Text("${MeterMath.fmt(r.kwh)} kWh", style = MaterialTheme.typography.titleMedium)
                     Muted(dateFmt.format(Date(r.atMillis)) + (if (r.atMillis == plan.startMillis) " · bill reading" else "") + (if (r.photo != null) " · photo" else ""))
                 }
-                IconButton({ confirmDelete = r }) { Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton({ confirmDelete = r }) { Icon(Icons.Outlined.Delete, "Delete", tint = LocalFlow.current.muted) }
             }
         }
         item { Spacer(Modifier.height(40.dp)) }
@@ -253,56 +263,66 @@ private fun HomeScreen(
 
 @Composable
 private fun CycleCard(plan: Plan, c: Cycle) {
-    Panel(Modifier.padding(top = 12.dp)) {
-        if (c.outlook == Outlook.NO_DATA) {
+    if (c.outlook == Outlook.NO_DATA) {
+        Panel(Modifier.padding(top = 12.dp)) {
             Text("No reading this cycle yet", style = MaterialTheme.typography.titleLarge)
             Muted("Snap the meter to see where this bill is heading.")
-            return@Panel
         }
-        val (label, color) = when (c.outlook) {
-            Outlook.FREE -> "On track for a free bill" to Look.good
-            Outlook.CLOSE -> "Close to your free limit" to Look.warn
-            Outlook.OVER_FREE -> "Over your free units" to Look.warn
-            Outlook.LOSES_SCHEME -> "Past 200: whole bill payable" to Look.bad
-            else -> "This cycle" to MaterialTheme.colorScheme.primary
-        }
-        Chip(label, color)
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(MeterMath.fmt(c.unitsSoFar.roundToInt().toDouble()), style = MaterialTheme.typography.headlineMedium)
-            Muted("  units so far, ${c.daysGone.roundToInt()} days in")
-        }
-        if (plan.inScheme) {
-            Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { (c.unitsSoFar / plan.freeUnits).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp), color = color,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-            Muted("${plan.freeUnits} free units under Gruha Jyothi")
+        return
+    }
+    val (label, tone) = when (c.outlook) {
+        Outlook.FREE -> "On track for a free bill" to Look.good
+        Outlook.CLOSE -> "Close to your free limit" to Look.warn
+        Outlook.OVER_FREE -> "Over your free units" to Look.warn
+        Outlook.LOSES_SCHEME -> "Past 200: whole bill payable" to Look.bad
+        else -> "This cycle" to Color.White
+    }
+    val soft = Color.White.copy(alpha = 0.8f)
+    // trove's money hero: the theme's own colours, deep to bright.
+    GradientCard(Flow.spendGradient, Modifier.fillMaxWidth().padding(top = 14.dp), glow = Flow.spendGlow) {
+        Row(
+            Modifier.background(Color.White.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).background(tone, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
         Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(MeterMath.fmt(c.unitsSoFar.roundToInt().toDouble()), color = Color.White, style = MaterialTheme.typography.displayLarge)
+            Text("  units so far · ${c.daysGone.roundToInt()} days in", color = soft, fontSize = Ts.meta, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        if (plan.inScheme) {
+            Spacer(Modifier.height(12.dp))
+            FillBar((c.unitsSoFar / plan.freeUnits).toFloat().coerceIn(0f, 1f), Color.White)
+            Text("${plan.freeUnits} free units under Gruha Jyothi", color = soft, fontSize = Ts.meta, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth()) {
             Stat("Heading for", "${c.projected.roundToInt()} units", Modifier.weight(1f))
             Stat("Bill estimate", rupees(c.estimate), Modifier.weight(1f))
             Stat("Per day", "%.1f".format(c.perDay), Modifier.weight(1f))
         }
         c.budgetPerDay?.let {
-            Spacer(Modifier.height(10.dp))
-            Muted("Keep to %.1f units a day for the next %d days to stay free.".format(it, c.daysLeft.roundToInt()))
+            Spacer(Modifier.height(12.dp))
+            Text("Keep to %.1f units a day for the next %d days to stay free.".format(it, c.daysLeft.roundToInt()), color = soft, fontSize = Ts.meta)
         }
     }
 }
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
-    Column(modifier) { Muted(label); Text(value, style = MaterialTheme.typography.titleMedium) }
+    Column(modifier) {
+        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = Ts.meta)
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium)
+    }
 }
 
 @Composable
 private fun DailyChart(points: List<Pair<Long, Double>>, plan: Plan) {
-    val bar = MaterialTheme.colorScheme.primary
-    val line = Look.warn
+    val bar = Flow.Indigo
+    val line = Flow.Amber
     val max = maxOf(points.maxOf { it.second }, if (plan.inScheme) plan.freeUnits / plan.cycleDays.toDouble() else 0.0, 1.0)
     Canvas(Modifier.fillMaxWidth().height(120.dp).padding(bottom = 8.dp)) {
         val w = size.width / points.size
@@ -371,17 +391,13 @@ private fun SetupScreen(
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Set up from your bill", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
+            CompanionHeader("meter mate setup", "From your bill", MarkGlyph.BOLT)
             Muted("Snap your latest BESCOM bill and Gemini fills this in. Each new bill starts a new cycle.")
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton({ val (file, uri) = Photos.newCameraFile(context, "bill"); billFile = file; camera.launch(uri) }, Modifier.weight(1f)) {
-                    Icon(Icons.Outlined.Receipt, null); Spacer(Modifier.width(8.dp)); Text("Snap bill")
-                }
-                OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f)) {
-                    Text("From gallery")
-                }
+                GradientButton("Snap bill", { val (file, uri) = Photos.newCameraFile(context, "bill"); billFile = file; camera.launch(uri) }, Modifier.weight(1f), icon = Icons.Outlined.Receipt)
+                GlassButton("From gallery", { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), icon = Icons.Outlined.PhotoLibrary)
             }
         }
         item { SectionTitle("Last bill") }
@@ -425,10 +441,11 @@ private fun SetupScreen(
         }
         item {
             Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                onCancel?.let { OutlinedButton(it, Modifier.weight(1f)) { Text("Cancel") } }
+                onCancel?.let { GlassButton("Cancel", it, Modifier.weight(1f)) }
                 val reading = startReading.replace(",", "").toDoubleOrNull()
                 val r = rate.toDoubleOrNull()
-                Button(
+                GradientButton(
+                    "Save",
                     enabled = reading != null && r != null && r > 0,
                     onClick = {
                         if (keySource != "trove") keys.ownGemini = ownKey
@@ -444,7 +461,7 @@ private fun SetupScreen(
                         )
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text("Save") }
+                )
             }
         }
     }
@@ -452,8 +469,5 @@ private fun SetupScreen(
 
 @Composable
 private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value, onChange, modifier, label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (label.contains("key", true)) KeyboardType.Password else KeyboardType.Decimal),
-    )
+    LabeledField(label, value, modifier, keyboard = KeyboardType.Decimal, secret = label.contains("key", true), onChange = onChange)
 }
