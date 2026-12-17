@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        The link between trove, Meter Mate and Radar. Signature level: only apps signed with the same key can read
+        trove's expiries and API keys or post cards to it. Declared here so every one of the three apps defines it,
+        whichever is installed first.
+    -->
+    <permission
+        android:name="com.keepsakeai.permission.TROVE_LINK"
+        android:label="trove link"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.keepsakeai.permission.TROVE_LINK" />
+
+    <!-- Android 11+ package visibility: lets the companions find trove (release and debug builds). -->
+    <queries>
+        <package android:name="com.keepsakeai.app" />
+        <package android:name="com.keepsakeai.app.debug" />
+        <package android:name="com.keepsakeai.metermate" />
+        <package android:name="com.keepsakeai.metermate.debug" />
+        <package android:name="com.keepsakeai.radar" />
+        <package android:name="com.keepsakeai.radar.debug" />
+    </queries>
+</manifest>
