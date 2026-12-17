@@ -1,6 +1,10 @@
 package com.keepsakeai.core
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +72,17 @@ fun LookTheme(link: TroveLink, content: @Composable () -> Unit) {
     }
     LaunchedEffect(resumed) { withContext(Dispatchers.IO) { link.adoptTheme() } }
     MindSpaceTheme {
+        // Status and navigation bar icons follow trove's light/dark, not the phone's.
+        val dark = LocalFlow.current.dark
+        val view = LocalView.current
+        SideEffect {
+            (view.context as? Activity)?.window?.let { w ->
+                WindowCompat.getInsetsController(w, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
         AuroraBackground {
             CompositionLocalProvider(LocalContentColor provides LocalFlow.current.text) { content() }
         }
