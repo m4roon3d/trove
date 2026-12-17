@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from logo SVG (tools/svg2vd.py). trove aurora capsule. -->
+<!-- Meter Mate themed (monochrome) icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path
-        android:pathData="M54,27 C62.8,27 70,34.2 70,43 L70,65 C70,73.8 62.8,81 54,81 C45.2,81 38,73.8 38,65 L38,43 C38,34.2 45.2,27 54,27 Z"
-        android:strokeWidth="3.2"
-        android:strokeColor="#FF000000"/>
+        android:pathData="M36.68,65 A20,20 0 1,1 71.32,65"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round" />
     <path
-        android:pathData="M56.6,40.5 L47.8,53.6 L53.4,53.6 L51.2,63.5 L60.4,49.8 L54.8,49.8 Z"
-        android:fillColor="#FF000000"/>
+        android:pathData="M52.4,53.4 L64.6,44.4 L55.6,56.6 Z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M50.6,55a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0z"
+        android:fillColor="#FF000000" />
+    <path
+        android:pathData="M55.6,62.5 L50.2,70.2 L53.7,70.2 L52.3,77 L57.8,68.8 L54.3,68.8 Z"
+        android:fillColor="#FF000000" />
 </vector>

@@ -29,12 +29,6 @@ class TroveLinkProvider : ContentProvider() {
                     addRow(arrayOf(keys?.geminiKey.orEmpty(), keys?.weatherKey.orEmpty()))
                 }
             }
-            C.PATH_THEME -> {
-                val t = com.keepsakeai.app.ui.theme.ThemeStore.saved(ctx)
-                MatrixCursor(arrayOf("palette", "mode", "festive", "lat", "lng")).apply {
-                    addRow(arrayOf(t["palette"], t["mode"], if (t["festive"] == true) "1" else "0", t["lat"], t["lng"]))
-                }
-            }
             C.PATH_EXPIRIES -> {
                 val now = System.currentTimeMillis()
                 MatrixCursor(arrayOf(C.COL_ID, C.COL_TITLE, C.COL_AT, C.COL_STATUS)).apply {

@@ -87,7 +87,9 @@ import com.keepsakeai.core.CompanionHeader
 import com.keepsakeai.core.LabeledField
 import com.keepsakeai.app.ui.components.GlassButton
 import com.keepsakeai.app.ui.components.GradientButton
-import com.keepsakeai.app.ui.components.MarkGlyph
+import com.keepsakeai.core.RadarMark
+import com.keepsakeai.core.LookPicker
+import androidx.compose.material.icons.outlined.Settings
 import com.keepsakeai.app.ui.components.Pill
 import com.keepsakeai.app.ui.theme.LocalFlow
 import androidx.compose.material.icons.outlined.Close
@@ -105,7 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { LookTheme(TroveLink(this, BuildConfig.TROVE_AUTHORITY)) { RadarApp() } }
+        setContent { LookTheme(defaultPalette = "harbour") { RadarApp() } }
     }
 }
 
@@ -116,6 +118,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class Detail(val id: Long) : Screen
     data class Edit(val item: Item, val back: Screen) : Screen
+    data object Settings : Screen
 }
 
 @Composable
@@ -188,7 +191,9 @@ private fun RadarApp() {
                         Screen.Home,
                     )
                 },
+                settings = { screen = Screen.Settings },
             )
+            Screen.Settings -> SettingsScreen(keys, link, back = { screen = Screen.Home })
             is Screen.Detail -> {
                 val item = items.firstOrNull { it.id == s.id }
                 if (item == null) androidx.compose.runtime.LaunchedEffect(s) { screen = Screen.Home }
@@ -213,7 +218,7 @@ private fun statusChip(i: Item, now: Long) {
 }
 
 @Composable
-private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveLink, open: (Item) -> Unit, add: () -> Unit, adopt: (TroveExpiry) -> Unit) {
+private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveLink, open: (Item) -> Unit, add: () -> Unit, adopt: (TroveExpiry) -> Unit, settings: () -> Unit) {
     val now = System.currentTimeMillis()
     val soon = items.count { Radar.status(it, now) == Status.SOON }
     val ended = items.count { Radar.status(it, now) == Status.ENDED }
@@ -222,7 +227,9 @@ private fun HomeScreen(items: List<Item>, trove: List<TroveExpiry>, link: TroveL
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
             item {
-                CompanionHeader("warranties & renewals", "Radar", MarkGlyph.RADAR)
+                CompanionHeader("warranties & renewals", "Radar", { RadarMark() }) {
+                    IconButton(settings) { Icon(Icons.Outlined.Settings, "Settings", tint = LocalFlow.current.muted) }
+                }
                 TroveStrip(link, "Linked with trove: it sends the heads-ups and renewal guides.", "Install trove for heads-ups before things end.")
             }
             item {
@@ -482,7 +489,7 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            CompanionHeader("radar", if (start.name.isBlank()) "Add something" else "Edit", MarkGlyph.RADAR) {
+            CompanionHeader("radar", if (start.name.isBlank()) "Add something" else "Edit", { RadarMark() }) {
                 IconButton(cancel) { Icon(Icons.Outlined.Close, "Close", tint = LocalFlow.current.muted) }
             }
         }
@@ -560,4 +567,30 @@ private fun EditScreen(start: Item, keys: Keys, cancel: () -> Unit, save: (Item)
 @Composable
 private fun TextBox(label: String, value: String, single: Boolean = true, onChange: (String) -> Unit) {
     LabeledField(label, value, Modifier.fillMaxWidth(), singleLine = single, onChange = onChange)
+}
+
+// ── Settings: this app's own Gemini key and look ─────────────────────────────────────────
+
+@Composable
+private fun SettingsScreen(keys: Keys, link: TroveLink, back: () -> Unit) {
+    val fromTrove = remember { keys.gemini()?.second == "trove" }
+    var own by remember { mutableStateOf(keys.ownGemini) }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            CompanionHeader("radar", "Settings", { RadarMark() }) {
+                IconButton(back) { Icon(Icons.Outlined.Close, "Close", tint = LocalFlow.current.muted) }
+            }
+        }
+        item { SectionTitle("Gemini") }
+        item {
+            Panel {
+                if (fromTrove) Muted("Using the Gemini key from trove. Add one here to use your own instead.")
+                else Muted(if (link.available()) "trove has no Gemini key yet. Add one here to scan bills and cards." else "Add a Gemini key to scan bills and cards.")
+                LabeledField("Gemini API key", own, Modifier.padding(top = 10.dp), secret = true) { own = it; keys.ownGemini = it }
+            }
+        }
+        item { SectionTitle("Look") }
+        item { LookPicker() }
+        item { Spacer(Modifier.height(40.dp)) }
+    }
 }

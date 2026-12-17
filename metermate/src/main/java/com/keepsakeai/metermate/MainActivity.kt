@@ -76,7 +76,8 @@ import com.keepsakeai.app.ui.components.FillBar
 import com.keepsakeai.app.ui.components.GlassButton
 import com.keepsakeai.app.ui.components.GradientButton
 import com.keepsakeai.app.ui.components.GradientCard
-import com.keepsakeai.app.ui.components.MarkGlyph
+import com.keepsakeai.core.MeterMark
+import com.keepsakeai.core.LookPicker
 import com.keepsakeai.app.ui.theme.Flow
 import com.keepsakeai.app.ui.theme.LocalFlow
 import com.keepsakeai.app.ui.theme.Ts
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
         MeterWatch.schedule(this)
         // Fresh trove card on every open (a new cycle, trove installed since, a dismissed card).
         lifecycleScope.launch(Dispatchers.IO) { MeterWatch.sync(applicationContext) }
-        setContent { LookTheme(MeterWatch.link(this)) { MeterApp() } }
+        setContent { LookTheme(defaultPalette = "chai") { MeterApp() } }
     }
 }
 
@@ -221,7 +222,7 @@ private fun HomeScreen(
     var confirmDelete by remember { mutableStateOf<Reading?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
-            CompanionHeader("bill cycle ${dayFmt.format(Date(plan.startMillis))} to ${dayFmt.format(Date(c.endMillis))}", "Meter Mate", MarkGlyph.BOLT) {
+            CompanionHeader("bill cycle ${dayFmt.format(Date(plan.startMillis))} to ${dayFmt.format(Date(c.endMillis))}", "Meter Mate", { MeterMark() }) {
                 IconButton(onSetup) { Icon(Icons.Outlined.Settings, "Setup", tint = LocalFlow.current.muted) }
             }
             TroveStrip(link, "Linked with trove: warnings show on your trove Home.", "Install trove to see warnings in its feed.")
@@ -391,7 +392,7 @@ private fun SetupScreen(
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            CompanionHeader("meter mate setup", "From your bill", MarkGlyph.BOLT)
+            CompanionHeader("meter mate setup", "From your bill", { MeterMark() })
             Muted("Snap your latest BESCOM bill and Gemini fills this in. Each new bill starts a new cycle.")
         }
         item {
@@ -433,12 +434,17 @@ private fun SetupScreen(
         }
         item { SectionTitle("Gemini") }
         item {
-            if (keySource == "trove") Muted("Using the Gemini key from trove.")
-            else {
-                Field("Gemini API key", ownKey) { ownKey = it }
-                Muted(if (link.available()) "trove has no Gemini key yet. Add one there, or here." else "Or install trove and set it once there.")
-            }
+            Field("Gemini API key", ownKey) { ownKey = it }
+            Muted(
+                when {
+                    ownKey.isNotBlank() -> "Meter Mate uses this key."
+                    keySource == "trove" -> "Leave blank to use the key saved in trove."
+                    else -> "Needed to read meter and bill photos."
+                }
+            )
         }
+        item { SectionTitle("Look") }
+        item { LookPicker() }
         item {
             Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 onCancel?.let { GlassButton("Cancel", it, Modifier.weight(1f)) }
@@ -448,7 +454,7 @@ private fun SetupScreen(
                     "Save",
                     enabled = reading != null && r != null && r > 0,
                     onClick = {
-                        if (keySource != "trove") keys.ownGemini = ownKey
+                        keys.ownGemini = ownKey
                         val at = if (startDate > 0) startDate else System.currentTimeMillis()
                         val newStart = if (reading != plan.startReading || at != plan.startMillis) reading!! to at else null
                         onSave(

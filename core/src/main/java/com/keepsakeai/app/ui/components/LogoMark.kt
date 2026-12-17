@@ -24,13 +24,7 @@ import com.keepsakeai.app.ui.theme.ThemeStore
  * takes on the active theme's colours. Same geometry as the launcher icon
  * (branding/fg.svg), scaled from its 108-unit grid; the capsule spans x 38-70, y 27-81.
  */
-enum class MarkGlyph {
-    SPARK, LENS, ORBIT, WALLET, TUNE,
-    /** Meter Mate: a lightning bolt. */
-    BOLT,
-    /** Radar: a sweep over two rings, with a blip. */
-    RADAR,
-}
+enum class MarkGlyph { SPARK, LENS, ORBIT, WALLET, TUNE }
 
 @Composable
 fun LogoMark(
@@ -152,21 +146,6 @@ private fun DrawScope.drawLogo(p: Palette, halo: Boolean, glyph: MarkGlyph) {
             drawLine(Color.White.copy(alpha = 0.85f), Offset(x(l), y(yy)), Offset(x(r), y(yy)), strokeWidth = 1.9f * unit, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             drawCircle(Color.White, radius = 2.6f * unit, center = Offset(x(l + (r - l) * knob), y(yy)))
         }
-    } else if (glyph == MarkGlyph.BOLT) {
-        val bolt = Path().apply {
-            moveTo(x(56.6f), y(40.5f)); lineTo(x(47.8f), y(53.6f)); lineTo(x(53.4f), y(53.6f))
-            lineTo(x(51.2f), y(63.5f)); lineTo(x(60.4f), y(49.8f)); lineTo(x(54.8f), y(49.8f)); close()
-        }
-        drawPath(bolt, Color.White)
-    } else if (glyph == MarkGlyph.RADAR) {
-        val c = Offset(x(54f), y(52f))
-        drawCircle(Color.White.copy(alpha = 0.55f), radius = 9.5f * unit, center = c, style = Stroke(1.3f * unit))
-        drawCircle(Color.White.copy(alpha = 0.55f), radius = 5f * unit, center = c, style = Stroke(1.3f * unit))
-        drawArc(
-            Color.White.copy(alpha = 0.85f), startAngle = -90f, sweepAngle = 70f, useCenter = true,
-            topLeft = Offset(c.x - 9.5f * unit, c.y - 9.5f * unit), size = Size(19f * unit, 19f * unit),
-        )
-        drawCircle(Color.White, radius = 1.9f * unit, center = Offset(x(58.6f), y(47.2f)))
     } else {
         // Lens: four focus brackets around a dot (Snapsake)
         val stroke = line

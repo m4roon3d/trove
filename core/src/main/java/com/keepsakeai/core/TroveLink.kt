@@ -19,8 +19,6 @@ object TroveLinkContract {
     const val PATH_KEYS = "keys"
     const val PATH_EXPIRIES = "expiries"
     const val PATH_REMINDERS = "reminders"
-    /** trove's chosen look: palette id, mode, festive touches, rough location (for sunset). */
-    const val PATH_THEME = "theme"
 
     // keys
     const val COL_GEMINI = "gemini"
@@ -69,20 +67,6 @@ class TroveLink(context: Context, private val authority: String) {
             } else null
         }
     }.getOrNull() ?: ("" to "")
-
-    /** Takes trove's palette and light/dark choice, so the companions look like trove. Lagoon when trove is missing. */
-    fun adoptTheme() {
-        runCatching {
-            app.contentResolver.query(uri(TroveLinkContract.PATH_THEME), null, null, null, null)?.use { c ->
-                if (!c.moveToFirst()) return@use
-                fun str(k: String) = c.getColumnIndex(k).takeIf { it >= 0 && !c.isNull(it) }?.let { c.getString(it) }
-                fun dbl(k: String) = c.getColumnIndex(k).takeIf { it >= 0 && !c.isNull(it) }?.let { c.getDouble(it) }
-                com.keepsakeai.app.ui.theme.ThemeStore.adopt(
-                    str("palette"), str("mode"), str("festive") != "0", dbl("lat"), dbl("lng"),
-                )
-            }
-        }
-    }
 
     fun expiries(): List<TroveExpiry> = runCatching {
         app.contentResolver.query(uri(TroveLinkContract.PATH_EXPIRIES), null, null, null, null)?.use { c ->

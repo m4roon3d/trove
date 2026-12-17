@@ -1,6 +1,13 @@
 package com.keepsakeai.core
 
 import android.app.Activity
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalContext
+import com.keepsakeai.app.ui.components.GlassToggle
+import com.keepsakeai.app.ui.components.Pill
+import com.keepsakeai.app.ui.theme.Palettes
+import com.keepsakeai.app.ui.theme.ThemeMode
+import com.keepsakeai.app.ui.theme.ThemeStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
@@ -18,22 +25,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.keepsakeai.app.ui.components.AuroraBackground
 import com.keepsakeai.app.ui.components.Badge
 import com.keepsakeai.app.ui.components.FlowHeader
@@ -47,8 +46,6 @@ import com.keepsakeai.app.ui.theme.Gap
 import com.keepsakeai.app.ui.theme.LocalFlow
 import com.keepsakeai.app.ui.theme.MindSpaceTheme
 import com.keepsakeai.app.ui.theme.Ts
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Status colours, the same fixed ones trove uses for money and warnings. */
 object Look {
@@ -58,21 +55,16 @@ object Look {
 }
 
 /**
- * trove's own look for a companion app: its palette, light/dark mode, aurora backdrop and festival touches, read
- * from trove over [link] each time the app comes to the front, so changing the theme in trove changes these too.
+ * trove's look and feel (palettes, glass, type, aurora backdrop) for a companion app, with the app's own
+ * settings: its palette and light/dark choice are saved in this app and picked in its own Look settings.
+ * [defaultPalette] is the look the app starts with.
  */
 @Composable
-fun LookTheme(link: TroveLink, content: @Composable () -> Unit) {
-    var resumed by remember { mutableIntStateOf(0) }
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumed++ }
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
-    }
-    LaunchedEffect(resumed) { withContext(Dispatchers.IO) { link.adoptTheme() } }
+fun LookTheme(defaultPalette: String, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    remember { ThemeStore.load(context, defaultPalette); 0 }
     MindSpaceTheme {
-        // Status and navigation bar icons follow trove's light/dark, not the phone's.
+        // Status and navigation bar icons follow the app's light/dark, not the phone's.
         val dark = LocalFlow.current.dark
         val view = LocalView.current
         SideEffect {
@@ -89,14 +81,28 @@ fun LookTheme(link: TroveLink, content: @Composable () -> Unit) {
     }
 }
 
-/** Screen header in trove's style: the logo capsule with this app's glyph, a small eyebrow and a bold title. */
+/** This app's own look: palette, light/dark and festival touches, as in trove's Settings. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CompanionHeader(eyebrow: String, title: String, glyph: MarkGlyph, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-    FlowHeader(
-        eyebrow = eyebrow, title = title, modifier = modifier.padding(top = Gap.l),
-        leading = { LogoMark(size = 48.dp, glyph = glyph) },
-        trailing = trailing,
-    )
+fun LookPicker() {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) {
+        Text("Palette", fontSize = Ts.meta, color = LocalFlow.current.muted, modifier = Modifier.padding(start = Gap.xs))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalArrangement = Arrangement.spacedBy(Gap.s)) {
+            Palettes.all.forEach { p -> Pill(p.name, ThemeStore.palette.id == p.id, { ThemeStore.setPalette(context, p) }) }
+        }
+        Text("Light or dark", fontSize = Ts.meta, color = LocalFlow.current.muted, modifier = Modifier.padding(start = Gap.xs, top = Gap.s))
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+            ThemeMode.entries.forEach { m -> Pill(m.label, ThemeStore.mode == m, { ThemeStore.setMode(context, m) }) }
+        }
+        GlassToggle("Festival touches", ThemeStore.festive, { ThemeStore.setFestive(context, !ThemeStore.festive) }, Modifier.fillMaxWidth().padding(top = Gap.s))
+    }
+}
+
+/** Screen header in trove's style, led by this app's own logo [mark]. */
+@Composable
+fun CompanionHeader(eyebrow: String, title: String, mark: @Composable () -> Unit, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+    FlowHeader(eyebrow = eyebrow, title = title, modifier = modifier.padding(top = Gap.l), leading = mark, trailing = trailing)
 }
 
 /** A frosted glass card, as on trove's Home. */
