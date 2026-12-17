@@ -1,0 +1,48 @@
+name: Companion screenshots
+
+# Installs trove, Meter Mate and Radar from a build on an emulator, seeds demo data, and saves screenshots plus
+# what trove received over the link, to check the three apps work together.
+on:
+  push:
+    paths:
+      - .github/workflows/companion-screens.yml
+      - .github/scripts/companion_*
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to show (empty = newest build)
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Download APKs and make demo data
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag="${{ inputs.tag }}"; [ -n "$tag" ] || tag=$(gh release list --limit 20 --json tagName --jq '[.[] | select(.tagName | startswith("build-"))][0].tagName')
+          echo "Showing $tag"; gh release download "$tag" -p '*.apk'
+          python3 .github/scripts/companion_seed.py seed
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/companion_shots.sh
+      - name: Publish screenshots (a throwaway pre-release)
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "screens-${{ github.run_id }}" --prerelease --target "${{ github.sha }}" --title "Companion screenshots ${{ github.run_id }}" --notes "Temporary" out/*
