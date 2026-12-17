@@ -124,7 +124,17 @@ private fun RadarApp() {
         items = store.items()
         scope.launch { troveExpiries = withContext(Dispatchers.IO) { link.expiries() } }
     }
-    androidx.compose.runtime.LaunchedEffect(Unit) { reload() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        // Every open: make sure trove has a card for each dated item (trove may have been installed since, or
+        // tidied a card away), then show what trove knows.
+        withContext(Dispatchers.IO) {
+            store.items().filter { it.endsMillis > 0 }.forEach { i ->
+                link.post("radar", "item-${i.id}", Radar.troveTitle(i), i.endsMillis, "expiry", troveId = i.troveId)
+                    ?.let { id -> if (id != i.troveId) store.save(i.copy(troveId = id)) }
+            }
+        }
+        reload()
+    }
 
     /** Saves the item and keeps trove's card in step: trove sends the heads-ups and writes the renewal guide. */
     fun saveAndSync(item: Item) {

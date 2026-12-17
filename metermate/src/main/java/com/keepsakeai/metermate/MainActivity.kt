@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.keepsakeai.core.Chip
 import com.keepsakeai.core.Gemini
 import com.keepsakeai.core.Keys
@@ -84,6 +85,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MeterWatch.schedule(this)
+        // Fresh trove card on every open (a new cycle, trove installed since, a dismissed card).
+        lifecycleScope.launch(Dispatchers.IO) { MeterWatch.sync(applicationContext) }
         setContent { LookTheme { MeterApp() } }
     }
 }
