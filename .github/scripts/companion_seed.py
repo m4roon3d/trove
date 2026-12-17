@@ -60,4 +60,6 @@ prefs("radar.xml", [s("items", json.dumps(items)), s("claims", json.dumps(claims
 reminders = [{"id": now - 5000, "title": "Bosch dishwasher warranty ends", "at": at9(40), "kind": "expiry",
               "memoryId": 0, "status": "suggested", "notifyAt": 0, "hasTime": False}]
 prefs("reminders.xml", [s("items", json.dumps(reminders))])
+# trove set to Onyx in dark mode, to check the companions follow trove's look.
+prefs("theme_prefs_onyx.xml", [s("palette", "onyx"), s("mode2", "DARK")])
 print("seeded", out)

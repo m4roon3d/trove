@@ -45,6 +45,13 @@ adb shell am force-stop $T
 adb shell monkey -p $T -c android.intent.category.LAUNCHER 1; shot trove-home 25
 adb shell input swipe 540 1400 540 700 600; shot trove-home-2
 
+# Switch trove to Onyx (dark): the companions should follow on their next open.
+adb push seed/theme_prefs_onyx.xml /data/local/tmp/theme_prefs.xml && adb shell chmod 644 /data/local/tmp/theme_prefs.xml
+adb shell am force-stop $T
+adb shell "run-as $T sh -c 'cp /data/local/tmp/theme_prefs.xml shared_prefs/theme_prefs.xml'"
+adb shell am force-stop $M; adb shell monkey -p $M -c android.intent.category.LAUNCHER 1; shot meter-onyx 10
+adb shell am force-stop $R; adb shell monkey -p $R -c android.intent.category.LAUNCHER 1; shot radar-onyx 10
+
 adb logcat -d > out/logcat.txt
 grep -E "FATAL EXCEPTION" -A25 out/logcat.txt > out/crashes.txt || echo "none" > out/crashes.txt
 # Empty files can't be uploaded as release assets.
