@@ -226,7 +226,7 @@ private fun HomeScreen(
         val daily = MeterMath.daily(readings).takeLast(20)
         if (daily.size >= 2) {
             item { SectionTitle("Units a day") }
-            item { Panel { DailyChart(daily, plan); Muted("Each bar is the average between two readings.") } }
+            item { Panel { DailyChart(daily, plan); Muted(if (plan.inScheme) "Each bar is the average between two readings. The line is the pace that keeps the bill free." else "Each bar is the average between two readings.") } }
         }
         item { SectionTitle("Readings") }
         if (readings.isEmpty()) item { Muted("Snap the meter every few days. The estimate gets sharper with each reading.") }
