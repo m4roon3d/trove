@@ -69,7 +69,6 @@ import com.keepsakeai.core.Muted
 import com.keepsakeai.core.Panel
 import com.keepsakeai.core.Photos
 import com.keepsakeai.core.SectionTitle
-import com.keepsakeai.core.TroveStrip
 import com.keepsakeai.core.CompanionHeader
 import com.keepsakeai.core.LabeledField
 import com.keepsakeai.app.ui.components.FillBar
@@ -99,8 +98,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MeterWatch.schedule(this)
-        // Fresh trove card on every open (a new cycle, trove installed since, a dismissed card).
-        lifecycleScope.launch(Dispatchers.IO) { MeterWatch.sync(applicationContext) }
         setContent { LookTheme(defaultPalette = "chai") { MeterApp() } }
     }
 }
@@ -116,8 +113,7 @@ private data class Pending(val kwh: String, val note: String, val photo: String?
 private fun MeterApp() {
     val context = LocalContext.current
     val store = remember { MeterStore(context) }
-    val link = remember { MeterWatch.link(context) }
-    val keys = remember { Keys(context, link) }
+    val keys = remember { Keys(context) }
     val scope = rememberCoroutineScope()
 
     var plan by remember { mutableStateOf(store.plan) }
@@ -128,7 +124,7 @@ private fun MeterApp() {
     var pending by remember { mutableStateOf<Pending?>(null) }
     var cameraFile by remember { mutableStateOf<File?>(null) }
 
-    fun reload() { plan = store.plan; readings = store.readings(); scope.launch(Dispatchers.IO) { MeterWatch.sync(context) } }
+    fun reload() { plan = store.plan; readings = store.readings(); scope.launch(Dispatchers.IO) { MeterWatch.check(context) } }
 
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -161,14 +157,14 @@ private fun MeterApp() {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (setup) {
             SetupScreen(
-                plan = plan, keys = keys, link = link,
+                plan = plan, keys = keys,
                 onBusy = { busy = it }, onError = { error = it },
                 onSave = { p, newStart -> store.plan = p; newStart?.let { (kwh, at) -> store.newCycle(kwh, at) }; reload(); setup = false },
                 onCancel = { setup = false }.takeIf { plan.ready },
             )
         } else {
             HomeScreen(
-                plan = plan, readings = readings, link = link,
+                plan = plan, readings = readings,
                 onSnap = ::snap, onType = { pending = Pending("", "", null) },
                 onSetup = { setup = true },
                 onDelete = { store.remove(it.id); reload() },
@@ -214,7 +210,7 @@ private fun MeterApp() {
 
 @Composable
 private fun HomeScreen(
-    plan: Plan, readings: List<Reading>, link: com.keepsakeai.core.TroveLink,
+    plan: Plan, readings: List<Reading>,
     onSnap: () -> Unit, onType: () -> Unit, onSetup: () -> Unit, onDelete: (Reading) -> Unit,
 ) {
     val now = System.currentTimeMillis()
@@ -225,7 +221,6 @@ private fun HomeScreen(
             CompanionHeader("bill cycle ${dayFmt.format(Date(plan.startMillis))} to ${dayFmt.format(Date(c.endMillis))}", "Meter Mate", { MeterMark() }) {
                 IconButton(onSetup) { Icon(Icons.Outlined.Settings, "Setup", tint = LocalFlow.current.muted) }
             }
-            TroveStrip(link, "Linked with trove: warnings show on your trove Home.", "Install trove to see warnings in its feed.")
         }
         item { CycleCard(plan, c) }
         item {
@@ -340,7 +335,7 @@ private fun DailyChart(points: List<Pair<Long, Double>>, plan: Plan) {
 
 @Composable
 private fun SetupScreen(
-    plan: Plan, keys: Keys, link: com.keepsakeai.core.TroveLink,
+    plan: Plan, keys: Keys,
     onBusy: (String?) -> Unit, onError: (String) -> Unit,
     onSave: (Plan, Pair<Double, Long>?) -> Unit, onCancel: (() -> Unit)?,
 ) {
@@ -357,7 +352,6 @@ private fun SetupScreen(
     var free by remember { mutableStateOf(if (plan.freeUnits > 0) plan.freeUnits.toString() else "") }
     var cycle by remember { mutableStateOf(plan.cycleDays.toString()) }
     var ownKey by remember { mutableStateOf(keys.ownGemini) }
-    val keySource = remember { keys.gemini()?.second }
     var billFile by remember { mutableStateOf<File?>(null) }
 
     fun readBill(jpeg: ByteArray?) {
@@ -438,7 +432,6 @@ private fun SetupScreen(
             Muted(
                 when {
                     ownKey.isNotBlank() -> "Meter Mate uses this key."
-                    keySource == "trove" -> "Leave blank to use the key saved in trove."
                     else -> "Needed to read meter and bill photos."
                 }
             )

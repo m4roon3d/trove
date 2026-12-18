@@ -15,43 +15,32 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.keepsakeai.core.TroveLink
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-/** Keeps trove's card and the phone's notifications in step with the meter. */
+/** Meter Mate's own warnings and nudges. It stands alone: nothing goes to trove or any other app. */
 object MeterWatch {
     private const val CHANNEL = "meter"
-    private const val CARD_KEY = "cycle"
 
-    fun link(context: Context) = TroveLink(context, BuildConfig.TROVE_AUTHORITY)
-
-    /** What trove's card should say, or null when all's well and no card is needed. */
-    fun cardTitle(c: Cycle, plan: Plan): String? {
+    /** The warning for this cycle, or null when all's well. */
+    fun warning(c: Cycle, plan: Plan): String? {
         val p = c.projected.roundToInt()
         return when (c.outlook) {
-            Outlook.LOSES_SCHEME -> "Electricity: heading for $p units, past 200. The whole bill becomes payable"
-            Outlook.OVER_FREE -> "Electricity: heading for $p units, over your ${plan.freeUnits} free"
-            Outlook.CLOSE -> "Electricity: $p of ${plan.freeUnits} free units by bill day, keep to ${c.budgetPerDay?.let { "%.1f".format(it) } ?: "-"} a day"
+            Outlook.LOSES_SCHEME -> "Heading for $p units, past 200. The whole bill becomes payable"
+            Outlook.OVER_FREE -> "Heading for $p units, over your ${plan.freeUnits} free"
+            Outlook.CLOSE -> "$p of ${plan.freeUnits} free units by bill day, keep to ${c.budgetPerDay?.let { "%.1f".format(it) } ?: "-"} a day"
             else -> null
         }
     }
 
-    /** After every reading or plan change: update trove's card and warn once per cycle when things get worse. */
-    fun sync(context: Context) {
+    /** After every reading or plan change: warn once per cycle when the bill goes past the free limit. */
+    fun check(context: Context) {
         val store = MeterStore(context)
         val plan = store.plan
         val c = MeterMath.cycle(store.readings(), plan, System.currentTimeMillis())
-        val link = link(context)
-        val title = cardTitle(c, plan)
-        val cycleKey = "$CARD_KEY-${plan.startMillis}"
-        if (title != null) {
-            link.post("metermate", cycleKey, title, c.endMillis, kind = "due")
-            if (c.outlook in setOf(Outlook.OVER_FREE, Outlook.LOSES_SCHEME) && store.firstTime("warned:${plan.startMillis}:${c.outlook}")) {
-                notify(context, 2, "Electricity over the free limit", title.removePrefix("Electricity: ").replaceFirstChar { it.uppercase() })
-            }
-        } else {
-            link.remove(com.keepsakeai.core.TroveLinkContract.stableId("metermate", cycleKey))
+        val text = warning(c, plan) ?: return
+        if (c.outlook in setOf(Outlook.OVER_FREE, Outlook.LOSES_SCHEME) && store.firstTime("warned:${plan.startMillis}:${c.outlook}")) {
+            notify(context, 2, "Electricity over the free limit", text)
         }
     }
 
@@ -79,7 +68,7 @@ object MeterWatch {
     }
 }
 
-/** Daily: a nudge to snap the meter when the last reading is 3+ days old, and a fresh trove card. */
+/** Daily: a nudge to snap the meter when the last reading is 3+ days old, and the over-limit check. */
 class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val store = MeterStore(applicationContext)
@@ -89,7 +78,7 @@ class NudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (days >= 3 && store.firstTime("nudge:${last / DAY_MS}")) {
             MeterWatch.notify(applicationContext, 1, "Snap your meter", "It's been $days days. One photo keeps the bill estimate sharp.")
         }
-        MeterWatch.sync(applicationContext)
+        MeterWatch.check(applicationContext)
         return Result.success()
     }
 }
