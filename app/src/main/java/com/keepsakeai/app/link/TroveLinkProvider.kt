@@ -12,9 +12,9 @@ import com.keepsakeai.app.expiry.Expiries
 import com.keepsakeai.core.TroveLinkContract as C
 
 /**
- * trove's side of the link with Meter Mate and Radar (see [C]). Guarded by a signature permission, so only apps
+ * trove's side of the link with Radar (see [C]). Guarded by a signature permission, so only apps
  * signed with trove's own key get in. Cards they post land in the normal reminder list: expiries get trove's usual
- * month and week heads-ups and renewal guides; Meter Mate's warnings show on Home like any other due card.
+ * month and week heads-ups and renewal guides.
  */
 class TroveLinkProvider : ContentProvider() {
     private val ctx get() = context!!.applicationContext

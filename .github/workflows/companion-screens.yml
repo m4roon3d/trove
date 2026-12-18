@@ -1,7 +1,7 @@
 name: Companion screenshots
 
-# Installs trove, Meter Mate and Radar from a build on an emulator, seeds demo data, and saves screenshots plus
-# what trove received over the link, to check the three apps work together.
+# Installs trove and Radar from a build on an emulator, seeds demo data, and saves screenshots plus
+# what trove received over the link, to check the two apps work together.
 on:
   push:
     paths:
