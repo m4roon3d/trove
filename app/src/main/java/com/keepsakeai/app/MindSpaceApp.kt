@@ -35,6 +35,7 @@ class MindSpaceApp : Application() {
         // First, so a crash anywhere after this is kept for a report.
         com.keepsakeai.app.diag.CrashReporter.install(this)
         ThemeStore.load(this)
+        runCatching { com.keepsakeai.app.link.CompanionCleanup.run(this) }
         com.keepsakeai.app.delight.NewForYou.load(this)
         com.keepsakeai.app.worker.TripDayWorker.schedule(this)
         runCatching { com.keepsakeai.app.worker.PlaylistWorker.schedule(this) }

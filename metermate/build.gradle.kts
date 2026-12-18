@@ -7,7 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Same keys as trove, so the signature-protected trove link lets this app in.
+// Signed with the same keys as the other apps in this repo. Meter Mate shares no data with trove.
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties()
 if (keystorePropsFile.exists()) keystoreProps.load(FileInputStream(keystorePropsFile))
@@ -45,13 +45,10 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            // Debug builds talk to trove's debug build.
-            buildConfigField("String", "TROVE_AUTHORITY", "\"com.keepsakeai.app.debug.link\"")
         }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            buildConfigField("String", "TROVE_AUTHORITY", "\"com.keepsakeai.app.link\"")
             if (keystorePropsFile.exists()) signingConfig = signingConfigs.getByName("release")
         }
     }
