@@ -313,6 +313,11 @@ fun HomeFeedScreen(
                 WeatherDashboard(viewModel)
             }
 
+            // "Who were you with?" after an outing, so the journal and splitting know.
+            item(key = "whos_with", span = StaggeredGridItemSpan.FullLine) {
+                com.keepsakeai.app.ui.components.WhosWithCard(viewModel, allMemories.size)
+            }
+
             // Parcels arriving today or tomorrow (from shop and courier SMS).
             item(key = "deliveries", span = StaggeredGridItemSpan.FullLine) { DeliveriesCard(viewModel) }
 

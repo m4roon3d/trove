@@ -1872,6 +1872,45 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ── Who were you with? (after an outing) ─────────────────────
+    val whosWith = MutableStateFlow<com.keepsakeai.app.places.WhosWith.Ask?>(null)
+    private val whosPrefs get() = app.getSharedPreferences("whos_with", android.content.Context.MODE_PRIVATE)
+
+    fun refreshWhosWith() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            whosWith.value = withContext(Dispatchers.IO) {
+                val all = dao.getRecentMemories(1500)
+                com.keepsakeai.app.places.WhosWith.pending(
+                    all.filter { now - it.createdAt < 4 * 86_400_000L }, all, calendarEvents.value,
+                    whosPrefs.getStringSet("done", emptySet()).orEmpty(), now
+                )
+            }
+        }
+    }
+
+    private fun doneWhosWith(key: String) {
+        whosPrefs.edit().putStringSet("done", (whosPrefs.getStringSet("done", emptySet()).orEmpty() + key).toList().takeLast(200).toSet()).apply()
+        whosWith.value = null
+    }
+
+    /** Names the people (or "just me") on every card of the outing; split & settle then gets a look. */
+    fun answerWhosWith(ask: com.keepsakeai.app.places.WhosWith.Ask, names: List<String>) {
+        doneWhosWith(ask.key)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                com.keepsakeai.app.places.WhosWith.tagged(ask.outing.cards.mapNotNull { dao.getMemoryById(it.id) }, names).forEach { dao.updateMemory(it) }
+            }
+            if (names.isNotEmpty()) {
+                runCatching { com.keepsakeai.app.agent.AgentWork.runNow(app, com.keepsakeai.app.agent.AgentId.SPLIT) }
+                statusMessage.value = "With ${names.joinToString(", ")}"
+            }
+            refreshWhosWith()
+        }
+    }
+
+    fun skipWhosWith(ask: com.keepsakeai.app.places.WhosWith.Ask) { doneWhosWith(ask.key); refreshWhosWith() }
+
     // ── Agenda: calendar and trove together, day by day ──────────
     val agenda = MutableStateFlow<List<com.keepsakeai.app.agenda.Agenda.Day>>(emptyList())
 
