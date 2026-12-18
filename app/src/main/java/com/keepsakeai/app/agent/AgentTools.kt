@@ -32,7 +32,7 @@ import java.util.Locale
 object AgentTools {
 
     /** Actions that only add or tidy trove's own things, so they may run without asking when allowed. */
-    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill")
+    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested")
 
     /** Actions that need you there: they open another app. */
     val NEEDS_SCREEN = setOf("add_calendar_event", "open_link")
@@ -182,6 +182,8 @@ object AgentTools {
         "rename_card" -> "Rename a card to \"${a.optString("title")}\""
         "close_todo" -> "Mark a to-do done"
         "open_link" -> "Open: ${a.optString("label")}"
+        "concert_interested" -> "Keep on your list: ${a.optString("title")} · ${a.optString("date")}"
+        "split_bill" -> "Track who owes you"
         else -> name
     }
 
@@ -227,6 +229,26 @@ object AgentTools {
                     )
                 )
                 JSONObject().put("card", id).toString()
+            }
+            "concert_interested" -> {
+                // A card with the details and ticket link, and a "go to" intent on its date (agenda, nudges, ticket email closes it).
+                val date = java.time.LocalDate.parse(x.getString("date"))
+                val at = date.atTime(19, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val text = buildString {
+                    append(x.optString("event")).append('\n')
+                    append("When: ").append(date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))).append('\n')
+                    append("Where: ").append(x.optString("venue")).append(x.optString("city").takeIf { it.isNotBlank() }?.let { ", $it" } ?: "").append('\n')
+                    x.optString("price").takeIf { it.isNotBlank() }?.let { append("Tickets: ").append(it).append('\n') }
+                    x.optString("url").takeIf { it.isNotBlank() }?.let { append(it).append('\n') }
+                    x.optString("why").takeIf { it.isNotBlank() }?.let { append('\n').append(it) }
+                }
+                val title = x.optString("title").take(120)
+                val id = app.database.dao().insertMemory(
+                    MemoryEntity(title = title, rawContent = text, aiSummary = text.lineSequence().first().take(200),
+                        collectionName = "Events", source = CaptureSource.TEXT_NOTE, tagsCsv = "concert,agent,concerts")
+                )
+                val intent = com.keepsakeai.app.intents.engine.IntentEngine.add(app, "event", title, id, dueAt = at)
+                JSONObject().put("card", id).put("intent", intent.id).toString()
             }
             "split_bill" -> {
                 val store = com.keepsakeai.app.intents.OwedStore(app)
@@ -284,6 +306,7 @@ object AgentTools {
         }
         if (u.has("card") && !u.has("old")) app.database.dao().getMemoryById(u.getLong("card"))?.let { app.database.dao().deleteMemory(it) }
         if (u.has("card") && u.has("old")) app.database.dao().getMemoryById(u.getLong("card"))?.let { app.database.dao().updateMemory(it.copy(title = u.getString("old"))) }
+        if (u.has("intent")) runCatching { com.keepsakeai.app.intents.engine.IntentEngine.setStatus(app, u.getLong("intent"), com.keepsakeai.app.intents.engine.IntentMatch.DISMISSED, "undo") }
         if (u.has("owed")) u.getJSONArray("owed").let { arr -> val s = com.keepsakeai.app.intents.OwedStore(app); for (k in 0 until arr.length()) s.setSettled(arr.getLong(k)) }
         if (u.has("closed")) TodoStore(app).let { s -> if (s.all().firstOrNull { it.id == u.getLong("closed") }?.done == true) s.toggle(u.getLong("closed")) }
     }

@@ -199,6 +199,9 @@ object AgentWork {
             }
         }
 
+        // Concerts near you: weekly, three months ahead, matched to saved music.
+        if (on(AgentId.CONCERTS)) runCatching { Concerts.run(app, force = only == AgentId.CONCERTS) }
+
         // Monthly recap: in the first days of a month, once.
         if (on(AgentId.RECAP)) runCatching { MonthlyRecap.run(app, force = only == AgentId.RECAP) }
 
