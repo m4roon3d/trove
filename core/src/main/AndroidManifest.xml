@@ -16,8 +16,6 @@
     <queries>
         <package android:name="com.keepsakeai.app" />
         <package android:name="com.keepsakeai.app.debug" />
-        <package android:name="com.keepsakeai.metermate" />
-        <package android:name="com.keepsakeai.metermate.debug" />
         <package android:name="com.keepsakeai.radar" />
         <package android:name="com.keepsakeai.radar.debug" />
     </queries>
