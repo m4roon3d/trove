@@ -56,6 +56,17 @@ object Concerts {
         Up to 12, real and confirmed only, no guesses; best fit first.
     """.trimIndent()
 
+    /** A second search just for international artists, bands and DJs touring the user's own city. */
+    fun internationalPrompt(city: String, today: LocalDate, skip: List<String>): String = """
+        Today is $today. Use Google Search to find concerts and gigs by INTERNATIONAL (non-Indian) artists, bands and DJs in or near
+        $city, India, between $today and ${today.plusMonths(MONTHS)}: India legs of world tours, festivals with international headliners,
+        and club nights with international acts (District, BookMyShow, Skillbox, Insider, promoters', venues' and artists' tour pages).
+        ${if (skip.isNotEmpty()) "They said not for them: ${skip.joinToString("; ")}. Skip those." else ""}
+        Return ONLY JSON: {"gigs":[{"artist":..., "title": event name, "venue":..., "city":..., "date":"YYYY-MM-DD",
+        "price": "₹2,999 onwards" or null, "url": ticket or event page or null, "fit": "international", "why": one short line (genre, what they're known for)}]}
+        Up to 10, real and confirmed only, no guesses; biggest names first.
+    """.trimIndent()
+
     fun parse(answer: String?, today: LocalDate): List<Gig> = runCatching {
         val a = answer ?: return emptyList()
         val arr = JSONObject(a.substring(a.indexOf('{'), a.lastIndexOf('}') + 1)).getJSONArray("gigs")
@@ -69,16 +80,27 @@ object Concerts {
         }.distinctBy { it.key }
     }.getOrDefault(emptyList())
 
-    /** Your artists first, then similar, then big shows; soonest first within each. */
+    /** Your artists first, then similar, then international, then other big shows; soonest first within each. */
     fun rank(gigs: List<Gig>, artists: List<String>): List<Gig> {
         val mine = artists.map(::norm).toSet()
-        fun tier(g: Gig) = when { norm(g.artist) in mine || g.fit == "yours" -> 0; g.fit == "similar" -> 1; else -> 2 }
+        fun tier(g: Gig) = when { norm(g.artist) in mine || g.fit == "yours" -> 0; g.fit == "similar" -> 1; g.fit == "international" -> 2; else -> 3 }
         return gigs.sortedWith(compareBy<Gig>({ tier(it) }, { it.date }))
+    }
+
+    /** The top [n], keeping room for up to [intl] international shows so they aren't crowded out. */
+    fun pick(ranked: List<Gig>, n: Int = 10, intl: Int = 4): List<Gig> {
+        val international = ranked.filter { it.fit == "international" }.take(intl)
+        val rest = ranked.filter { it !in international }.take(n - international.size)
+        return ranked.filter { it in rest || it in international }
     }
 
     fun action(g: Gig, artists: List<String>): AgentAction {
         val mine = norm(g.artist) in artists.map(::norm).toSet() || g.fit == "yours"
-        val head = if (mine) "🎤 ${g.artist} live" else "🎶 ${g.title}"
+        val head = when {
+            mine -> "🎤 ${g.artist} live"
+            g.fit == "international" -> "🎸 ${g.artist} live"
+            else -> "🎶 ${g.title}"
+        }
         return AgentAction(
             0, AgentId.CONCERTS, "$head · ${g.date.format(dFmt)}, ${g.venue}",
             listOfNotNull(g.price, g.why.ifBlank { null }).joinToString(" · ") + ". Keep it on your list?",
@@ -93,7 +115,7 @@ object Concerts {
         val inbox = AgentInbox(app)
         val now = System.currentTimeMillis()
         if (!force && now - inbox.lastRun("concerts") < WEEK - 3_600_000L) return 0
-        if (AgentRunner.budgetLeft(app) < 1) return 0
+        if (AgentRunner.budgetLeft(app) < 2) return 0
         val city = com.keepsakeai.app.weather.WeatherRepo.cached(app)?.place?.substringBefore(",")?.trim()?.ifBlank { null } ?: return 0
         inbox.markRun("concerts", now)
         val songs = app.database.dao().getRecentMemories(3000).filter { SongFind.isSong(it) }
@@ -101,7 +123,11 @@ object Concerts {
         val skip = inbox.all().filter { it.agent == AgentId.CONCERTS && it.status == AgentAction.DISMISSED }.map { it.title }.takeLast(15)
         val today = LocalDate.now()
         inbox.spendCall(AgentRunner.today())
-        val gigs = rank(parse(app.mindPilotClient.webAnswerRaw(prompt(city, today, artists, PlaylistPicks.tasteLines(songs, 25), skip), "concerts"), today), artists)
-        return AgentWork.propose(app, gigs.take(8).map { action(it, artists) })
+        val local = parse(app.mindPilotClient.webAnswerRaw(prompt(city, today, artists, PlaylistPicks.tasteLines(songs, 25), skip), "concerts"), today)
+        inbox.spendCall(AgentRunner.today())
+        val intl = parse(app.mindPilotClient.webAnswerRaw(internationalPrompt(city, today, skip), "concerts (international)"), today)
+            .map { it.copy(fit = if (norm(it.artist) in artists.map(::norm).toSet()) "yours" else "international") }
+        val gigs = pick(rank((local + intl).distinctBy { it.key }, artists))
+        return AgentWork.propose(app, gigs.map { action(it, artists) })
     }
 }
