@@ -30,7 +30,7 @@ object Concerts {
 
     /** Who sings a saved song: "By X from …" in its summary, else "Title — X" in its title. */
     fun artistOf(m: MemoryEntity): String? =
-        Regex("^By (.+?)(?: from | \\(|\\.|$)").find(m.aiSummary.trim())?.groupValues?.get(1)?.trim()?.ifBlank { null }
+        Regex("^By (.+?)(?: from | \\(|\\. Found|$)").find(m.aiSummary.trim())?.groupValues?.get(1)?.trim()?.ifBlank { null }
             ?: m.title.substringAfter(" — ", "").trim().ifBlank { null }
 
     /** Artists from saved songs, most saved first. */
