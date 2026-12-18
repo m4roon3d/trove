@@ -71,9 +71,15 @@ fun AgentActionCard(a: AgentAction, onApprove: () -> Unit, onDismiss: () -> Unit
         Spacer(Modifier.height(Gap.s))
         when (a.status) {
             AgentAction.PENDING -> Row(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
-                GlassButton(if (a.actionable) "not now" else "dismiss", onClick = onDismiss)
+                GlassButton(if (a.tool == "concert_interested") "not for me" else if (a.actionable) "not now" else "dismiss", onClick = onDismiss)
+                // Concerts: look at the event page before deciding.
+                val gigUrl = if (a.tool == "concert_interested") runCatching { org.json.JSONObject(a.args).optString("url") }.getOrNull()?.takeIf { it.startsWith("http") } else null
+                if (gigUrl != null) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    GlassButton("tickets", onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(gigUrl))) } })
+                }
                 if (a.actionable) GradientButton(
-                    when (a.tool) { "open_link" -> "open"; "add_calendar_event" -> "add to calendar"; "close_todo" -> "mark done"; "rename_card" -> "rename"; else -> "approve" },
+                    when (a.tool) { "open_link" -> "open"; "add_calendar_event" -> "add to calendar"; "close_todo" -> "mark done"; "rename_card" -> "rename"; "concert_interested" -> "interested"; "split_bill" -> "split it"; else -> "approve" },
                     onClick = onApprove, modifier = Modifier.weight(1f)
                 ) else GradientButton("got it", onClick = onApprove, modifier = Modifier.weight(1f))
             }
