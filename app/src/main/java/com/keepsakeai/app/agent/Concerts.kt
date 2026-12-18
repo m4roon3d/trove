@@ -28,16 +28,20 @@ object Concerts {
 
     fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
 
-    /** Artists from saved songs ("Song (Artist · Film)" lines), most saved first. */
+    /** Who sings a saved song: "By X from …" in its summary, else "Title — X" in its title. */
+    fun artistOf(m: MemoryEntity): String? =
+        Regex("^By (.+?)(?: from | \\(|\\.|$)").find(m.aiSummary.trim())?.groupValues?.get(1)?.trim()?.ifBlank { null }
+            ?: m.title.substringAfter(" — ", "").trim().ifBlank { null }
+
+    /** Artists from saved songs, most saved first. */
     fun artists(songs: List<MemoryEntity>): List<String> {
         val counts = HashMap<String, Pair<String, Int>>()
-        PlaylistPicks.tasteLines(songs, 200).forEach { line ->
-            val inside = Regex("\\(([^)]+)\\)").find(line)?.groupValues?.get(1) ?: return@forEach
-            // "Artist · Album/Film": only the part before the first "·" is who sings.
-            inside.substringBefore("·").split(",", "&", " feat. ", " ft. ", " x ").map { it.trim() }.filter { it.length in 3..40 && !it.any(Char::isDigit) }
+        songs.filter { SongFind.isSong(it) }.forEach { m ->
+            val who = artistOf(m) ?: return@forEach
+            who.split(",", "&", " feat. ", " ft. ", " x ", " and ").map { it.trim() }.filter { it.length in 3..40 }
                 .take(3).forEach { a -> val k = norm(a); counts[k] = (counts[k]?.first ?: a) to ((counts[k]?.second ?: 0) + 1) }
         }
-        return counts.values.sortedByDescending { it.second }.map { it.first }.take(25)
+        return counts.values.sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first }).map { it.first }.take(25)
     }
 
     fun prompt(city: String, today: LocalDate, artists: List<String>, songs: List<String>, skip: List<String>): String = """

@@ -12,15 +12,15 @@ import java.time.LocalDate
 class ConcertsTest {
     private val today = LocalDate.of(2026, 12, 18)
     private var id = 1L
-    private fun song(title: String, from: String) = MemoryEntity(id = id++, title = title, aiSummary = "", rawContent = "$title\n$from",
+    private fun song(title: String, artist: String) = MemoryEntity(id = id++, title = "$title — $artist", aiSummary = "By $artist from an album (2010). Found by humming.", rawContent = "$title — $artist",
         collectionName = SongFind.COLLECTION, source = CaptureSource.TEXT_NOTE, tagsCsv = SongFind.TAG, createdAt = id)
 
     @Test fun artistsFromSavedSongs() {
         val songs = listOf(
-            song("Munbe Vaa", "A. R. Rahman · Sillunu Oru Kaadhal"), song("Kun Faya Kun", "A. R. Rahman · Rockstar"),
-            song("Tum Hi Ho", "Arijit Singh · Aashiqui 2"), song("Unknown", "no artist here"),
+            song("Munbe Vaa", "A. R. Rahman"), song("Kun Faya Kun", "A. R. Rahman, Javed Ali"),
+            song("Tum Hi Ho", "Arijit Singh"),
         )
-        assertEquals(listOf("A. R. Rahman", "Arijit Singh"), Concerts.artists(songs).take(2))
+        assertEquals(listOf("A. R. Rahman", "Arijit Singh", "Javed Ali"), Concerts.artists(songs))
     }
 
     private val answer = """```json {"gigs":[
