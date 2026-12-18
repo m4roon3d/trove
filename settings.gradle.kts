@@ -22,5 +22,4 @@ dependencyResolutionManagement {
 rootProject.name = "KeepsakeAIAndroid"
 include(":app")
 include(":core")
-include(":metermate")
 include(":radar")

@@ -1,4 +1,4 @@
-"""Writes demo SharedPreferences for Meter Mate, Radar and trove, so the companion screenshots show real screens.
+"""Writes demo SharedPreferences for Radar and trove, so the companion screenshots show real screens.
 
 Usage: python3 companion_seed.py OUT_DIR
 """
@@ -30,15 +30,6 @@ def fl(k, v): return f'    <float name="{k}" value="{v}" />\n'
 def lg(k, v): return f'    <long name="{k}" value="{v}" />\n'
 def it(k, v): return f'    <int name="{k}" value="{v}" />\n'
 
-
-# Meter Mate: a cycle 12 days in, heading past the 150 free units.
-start = now - 12 * DAY
-readings = [{"id": start + d * DAY, "at": start + d * DAY, "kwh": k, "photo": ""}
-            for d, k in [(0, 4000), (4, 4024), (8, 4051), (12, 4075)]]
-prefs("meter.xml", [
-    fl("startReading", 4000.0), lg("startMillis", start), it("cycleDays", 30), fl("rate", 7.1),
-    fl("fixed", 220.0), fl("other", 60.0), it("free", 150), s("readings", json.dumps(readings)),
-])
 
 # Radar: four things across groups, one ending soon, one ended.
 items = [

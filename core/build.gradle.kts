@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Shared by trove and its companion apps (Meter Mate, Radar): the link contract, Gemini photo reading,
+// Shared by trove and its companion apps (Radar): the link contract, Gemini photo reading,
 // photo helpers and the quiet Porcelain/Onyx look.
 android {
     namespace = "com.keepsakeai.core"

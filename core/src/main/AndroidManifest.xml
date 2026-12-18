@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        The link between trove, Meter Mate and Radar. Signature level: only apps signed with the same key can read
+        The link between trove and Radar. Signature level: only apps signed with the same key can read
         trove's expiries and API keys or post cards to it. Declared here so every one of the three apps defines it,
         whichever is installed first.
     -->
@@ -16,8 +16,6 @@
     <queries>
         <package android:name="com.keepsakeai.app" />
         <package android:name="com.keepsakeai.app.debug" />
-        <package android:name="com.keepsakeai.metermate" />
-        <package android:name="com.keepsakeai.metermate.debug" />
         <package android:name="com.keepsakeai.radar" />
         <package android:name="com.keepsakeai.radar.debug" />
     </queries>
