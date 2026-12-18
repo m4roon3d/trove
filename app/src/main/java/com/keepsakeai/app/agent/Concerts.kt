@@ -33,8 +33,9 @@ object Concerts {
         val counts = HashMap<String, Pair<String, Int>>()
         PlaylistPicks.tasteLines(songs, 200).forEach { line ->
             val inside = Regex("\\(([^)]+)\\)").find(line)?.groupValues?.get(1) ?: return@forEach
-            inside.split("·", ",", "&", " feat. ", " ft. ").map { it.trim() }.filter { it.length in 3..40 && !it.any(Char::isDigit) }
-                .take(2).forEach { a -> val k = norm(a); counts[k] = (counts[k]?.first ?: a) to ((counts[k]?.second ?: 0) + 1) }
+            // "Artist · Album/Film": only the part before the first "·" is who sings.
+            inside.substringBefore("·").split(",", "&", " feat. ", " ft. ", " x ").map { it.trim() }.filter { it.length in 3..40 && !it.any(Char::isDigit) }
+                .take(3).forEach { a -> val k = norm(a); counts[k] = (counts[k]?.first ?: a) to ((counts[k]?.second ?: 0) + 1) }
         }
         return counts.values.sortedByDescending { it.second }.map { it.first }.take(25)
     }
