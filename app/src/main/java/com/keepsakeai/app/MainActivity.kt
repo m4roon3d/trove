@@ -311,41 +311,28 @@ class MainActivity : FragmentActivity() {
                     val entityKey by viewModel.openEntityKey.collectAsState()
                     var shownEntity by remember { mutableStateOf<String?>(null) }
                     if (entityKey != null) shownEntity = entityKey
-                    AnimatedVisibility(
-                        visible = entityKey != null,
-                        enter = slideInHorizontally(tween(260)) { it / 4 } + fadeIn(tween(200)),
-                        exit = slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(160))
-                    ) {
-                        BackHandler { viewModel.openEntityKey.value = null }
-                        AuroraBackground(Modifier.fillMaxSize()) {
-                            shownEntity?.let { k ->
-                                EntityScreen(viewModel, k, onClose = { viewModel.openEntityKey.value = null },
-                                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding())
-                            }
-                        }
+                    // People, places and projects open the same way.
+                    if (entityKey != null) com.keepsakeai.app.ui.components.DetailSheet(
+                        onDismiss = { viewModel.openEntityKey.value = null },
+                        onBack = { viewModel.openEntityKey.value = null },
+                    ) { m ->
+                        shownEntity?.let { k -> EntityScreen(viewModel, k, onClose = { viewModel.openEntityKey.value = null }, modifier = m) }
                     }
 
                     // Memory pages sit above everything else; back steps through related memories
                     val memStack by viewModel.memoryStack.collectAsState()
                     var shownMemory by remember { mutableStateOf<Long?>(null) }
                     memStack.lastOrNull()?.let { shownMemory = it }
-                    AnimatedVisibility(
-                        visible = memStack.isNotEmpty(),
-                        enter = slideInHorizontally(tween(260)) { it / 4 } + fadeIn(tween(200)),
-                        exit = slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(160))
-                    ) {
-                        BackHandler { viewModel.closeMemory() }
-                        AuroraBackground(Modifier.fillMaxSize()) {
-                            shownMemory?.let { memId ->
-                                AnimatedContent(memId, transitionSpec = {
-                                    (slideInHorizontally(tween(240)) { it / 5 } + fadeIn(tween(200))) togetherWith fadeOut(tween(120))
-                                }, label = "memory") { id ->
-                                    MemoryDetailScreen(
-                                        viewModel, id,
-                                        onClose = { viewModel.closeMemory() },
-                                        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                                    )
-                                }
+                    // Cards open in a sheet: half height first, swipe up for all of it, down to close.
+                    if (memStack.isNotEmpty()) com.keepsakeai.app.ui.components.DetailSheet(
+                        onDismiss = { viewModel.closeAllMemories() },
+                        onBack = { viewModel.closeMemory() },
+                    ) { m ->
+                        shownMemory?.let { memId ->
+                            AnimatedContent(memId, transitionSpec = {
+                                (slideInHorizontally(tween(240)) { it / 5 } + fadeIn(tween(200))) togetherWith fadeOut(tween(120))
+                            }, label = "memory") { id ->
+                                MemoryDetailScreen(viewModel, id, onClose = { viewModel.closeMemory() }, modifier = m)
                             }
                         }
                     }
