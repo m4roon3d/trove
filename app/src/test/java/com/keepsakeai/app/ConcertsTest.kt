@@ -42,4 +42,17 @@ class ConcertsTest {
         assertTrue(Concerts.action(ranked[2], emptyList()).title.startsWith("🎶 Music of the Spheres"))
         assertEquals(emptyList<Any>(), Concerts.parse("nothing", today))
     }
+
+    @Test fun internationalShowsGetTheirShare() {
+        fun g(a: String, fit: String, d: Int) = Concerts.Gig(a, a, "Venue", "City", today.plusDays(d.toLong()), null, null, fit, "")
+        val gigs = (1..8).map { g("Similar $it", "similar", it) } + listOf(g("Coldplay", "international", 40), g("Dua Lipa", "international", 50)) +
+            listOf(g("A. R. Rahman", "yours", 60))
+        val picked = Concerts.pick(Concerts.rank(gigs, listOf("A. R. Rahman")), n = 6, intl = 4)
+        assertEquals(6, picked.size)
+        assertEquals("A. R. Rahman", picked.first().artist)
+        assertTrue(picked.any { it.artist == "Coldplay" } && picked.any { it.artist == "Dua Lipa" })
+        assertTrue(Concerts.action(picked.first { it.artist == "Dua Lipa" }, emptyList()).title.startsWith("🎸 Dua Lipa live"))
+        assertTrue(Concerts.internationalPrompt("Pune", today, emptyList()).contains("in or near\nPune") ||
+            Concerts.internationalPrompt("Pune", today, emptyList()).contains("Pune, India"))
+    }
 }
