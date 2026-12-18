@@ -41,6 +41,21 @@ class NudgeRouterWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 if (t.dayOfWeek == java.time.DayOfWeek.FRIDAY && t.hour in 15..21 && inbox.enabled(com.keepsakeai.app.agent.AgentId.WEEKEND) && !inbox.seen("weekend:$wk"))
                     com.keepsakeai.app.agent.AgentWork.runNow(app, com.keepsakeai.app.agent.AgentId.WEEKEND)
             }
+            // After an outing with nobody named: ask once, outside quiet hours.
+            runCatching {
+                val t = LocalDateTime.now()
+                if (!NudgeRouter.quiet(t)) {
+                    val wp = app.getSharedPreferences("whos_with", Context.MODE_PRIVATE)
+                    val done = wp.getStringSet("done", emptySet()).orEmpty() + wp.getStringSet("asked", emptySet()).orEmpty()
+                    val all = app.database.dao().getRecentMemories(1500)
+                    val now = System.currentTimeMillis()
+                    com.keepsakeai.app.places.WhosWith.pending(all.filter { now - it.createdAt < 4 * 86_400_000L }, all, emptyList(), done, now)?.let { ask ->
+                        Notifier.show(app, Notifier.REMINDERS, ask.key.hashCode(), "Who were you with at ${ask.outing.venue}?",
+                            "Tap to add them. It helps your journal and splitting the bill.", openTab = "home")
+                        wp.edit().putStringSet("asked", (wp.getStringSet("asked", emptySet()).orEmpty() + ask.key).toList().takeLast(200).toSet()).apply()
+                    }
+                }
+            }
             val prefs = app.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             val zone = ZoneId.systemDefault()
             val now = LocalDateTime.now(zone)
