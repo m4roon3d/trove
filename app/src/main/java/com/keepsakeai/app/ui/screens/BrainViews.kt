@@ -329,7 +329,8 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
     val col = typeColor(e.type)
     val mems = memories.filter { it.id in e.memoryIds }.sortedByDescending { it.createdAt }
     val first = e.name.split(" ").first().lowercase()
-    val payments: List<ExpenseEntity> = if (e.type == "person" || e.type == "org" || e.type == "place")
+    // Payments belong to businesses and places; people are never matched to bank or UPI payees.
+    val payments: List<ExpenseEntity> = if (e.type == "org" || e.type == "place")
         expenses.filter { x -> first.length >= 3 && x.merchant.lowercase().split(" ", ".", "-").any { it == first } } else emptyList()
     val related = todos.filter { t -> !t.done && (t.memoryId in e.memoryIds || t.text.lowercase().contains(first)) }
 

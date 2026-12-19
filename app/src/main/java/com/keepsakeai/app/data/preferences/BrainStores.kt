@@ -95,6 +95,13 @@ class EntityStore(context: Context) {
 
     fun hide(key: String) = save(all().map { if (it.key == key) it.copy(hidden = true) else it })
 
+    /** Rewrites the whole list, e.g. after dropping mentions that came from payment messages. */
+    fun replaceAll(change: (List<Entity>) -> List<Entity>) = save(change(all()))
+
+    var payeesPruned: Boolean
+        get() = prefs.getBoolean("payees_pruned_v1", false)
+        set(v) = prefs.edit().putBoolean("payees_pruned_v1", v).apply()
+
     fun forgetMemory(memoryId: Long) = save(all().map { e ->
         e.copy(memoryIds = e.memoryIds - memoryId, notes = e.notes.filterNot { it.memoryId == memoryId })
     }.filter { it.memoryIds.isNotEmpty() })

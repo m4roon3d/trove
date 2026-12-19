@@ -135,7 +135,10 @@ class CapturePipeline(private val app: MindSpaceApp) {
         }
         // People, places & projects, to-dos and a reminder found in the capture.
         val entities = EntityStore(app)
-        analyzed.entities.forEach { e -> entities.addMention(e.type, e.name, e.note, memoryId, time) }
+        // Payees in bank, UPI and receipt messages aren't people you know: those only feed Spend.
+        val payment = analyzed.detectedExpense != null || analyzed.collection == "Receipts"
+        analyzed.entities.filter { e -> com.keepsakeai.app.people.PayeeRules.keepMention(e.type, source, payment) }
+            .forEach { e -> entities.addMention(e.type, e.name, e.note, memoryId, time) }
         val todos = TodoStore(app)
         val newTodos = analyzed.todos.mapNotNull { t -> todos.add(t.text, t.due, memoryId) }
         analyzed.reminder?.let { r ->
