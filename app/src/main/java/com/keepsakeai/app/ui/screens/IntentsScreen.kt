@@ -121,6 +121,8 @@ private fun SuggestionRow(viewModel: MindSpaceViewModel, i: IntentEntity) {
     }
 }
 
+private val REACH_KINDS = setOf("call", "meet", "birthday", "thank", "reply", "visit")
+
 @Composable
 fun IntentRow(viewModel: MindSpaceViewModel, i: IntentEntity) {
     val c = LocalFlow.current
@@ -131,6 +133,12 @@ fun IntentRow(viewModel: MindSpaceViewModel, i: IntentEntity) {
             Column(Modifier.weight(1f)) {
                 Text(i.subject, fontFamily = Display, fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = if (done) c.muted else c.text)
                 Text(IntentMatch.chip(i) + (i.evidence?.takeIf { done }?.let { " · $it" } ?: ""), fontSize = Ts.meta, color = c.muted, maxLines = 2)
+                // "Call Amma", "meet Ravi": one tap to the phone app or WhatsApp when they're a linked contact.
+                if (!done && i.kind in REACH_KINDS) {
+                    val people by viewModel.entities.collectAsState()
+                    val phone = i.person?.let { p -> com.keepsakeai.app.data.preferences.matchEntity(people, "person", p) }?.takeIf { it.linked }?.phone
+                    com.keepsakeai.app.ui.components.ReachRow(phone, Modifier.padding(top = Gap.s))
+                }
             }
             if (!done) CheckInOrDone(viewModel, i)
             Box {
