@@ -303,10 +303,7 @@ fun LazyStaggeredGridScope.peopleItems(
                 val col = typeColor(e.type)
                 GlassCard(Modifier.animateItem(), onClick = { onOpen(e.key) }, padding = PaddingValues(Gap.m)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(col, col.copy(alpha = 0.55f)))),
-                            contentAlignment = Alignment.Center
-                        ) { Text(e.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold) }
+                        com.keepsakeai.app.ui.components.PersonAvatar(e, 34.dp, Brush.linearGradient(listOf(col, col.copy(alpha = 0.55f))))
                         Spacer(Modifier.width(Gap.s))
                         Column(Modifier.weight(1f)) {
                             Text(e.name, fontSize = Ts.title, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -339,7 +336,19 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
         return
     }
     val col = typeColor(e.type)
-    val mems = memories.filter { it.id in e.memoryIds }.sortedByDescending { it.createdAt }
+    val isPerson = e.type == "person"
+    fun meansThem(name: String?) = isPerson && name != null && com.keepsakeai.app.data.preferences.matchEntity(listOf(e), "person", name) != null
+    // Cards you tagged "with <them>" (outings, plans) count as theirs too.
+    val mems = memories.filter { it.id in e.memoryIds || (isPerson && com.keepsakeai.app.places.Together.people(it).any { p -> meansThem(p) }) }
+        .sortedByDescending { it.createdAt }
+    val allIntents by viewModel.intents.collectAsState()
+    val now = System.currentTimeMillis()
+    val theirIntents = if (isPerson) allIntents.filter { com.keepsakeai.app.intents.engine.IntentMatch.isOpen(it, now) && meansThem(it.person) } else emptyList()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val owed = remember(e.key, allIntents) {
+        if (isPerson) com.keepsakeai.app.intents.OwedRules.open(com.keepsakeai.app.intents.OwedStore(ctx).all()).filter { meansThem(it.person) } else emptyList()
+    }
+    val outings = if (isPerson) mems.count { com.keepsakeai.app.places.Together.people(it).any { p -> meansThem(p) } } else 0
     val first = e.name.split(" ").first().lowercase()
     // Payments belong to businesses and places; people are never matched to bank or UPI payees.
     val payments: List<ExpenseEntity> = if (e.type == "org" || e.type == "place")
@@ -358,17 +367,27 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(col, Flow.Indigo))),
-                    contentAlignment = Alignment.Center
-                ) { Text(e.name.take(1).uppercase(), color = Color.White, fontSize = Ts.screen, fontFamily = Display, fontWeight = FontWeight.ExtraBold) }
+                com.keepsakeai.app.ui.components.PersonAvatar(e, 64.dp, Brush.linearGradient(listOf(col, Flow.Indigo)), fontSize = Ts.screen)
                 Spacer(Modifier.width(Gap.l))
                 Column {
                     Text(e.name, style = MaterialTheme.typography.headlineSmall, color = c.text)
-                    Text("${e.type} · ${mems.size} memories" + (if (e.lastSeen > 0) " · last ${dayLabel(startOfDay(e.lastSeen))}" else ""), fontSize = Ts.meta, color = c.muted)
+                    val bday = e.birthday?.let { com.keepsakeai.app.people.PeopleNudges.monthDayOf(it) }?.let { (m, d) ->
+                        "🎂 $d " + java.time.Month.of(m).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+                    }
+                    Text(
+                        listOfNotNull(
+                            e.type.takeUnless { isPerson },
+                            bday,
+                            "${mems.size} memories",
+                            outings.takeIf { it > 0 }?.let { "$it together" },
+                            if (e.lastSeen > 0) "last ${dayLabel(startOfDay(e.lastSeen))}" else null,
+                        ).joinToString(" · "),
+                        fontSize = Ts.meta, color = c.muted
+                    )
                 }
             }
         }
+        if (isPerson && e.linked) item { com.keepsakeai.app.ui.components.ReachRow(e.phone) }
         if (e.type == "person" && e.contact == null) item { com.keepsakeai.app.ui.components.ContactLinkCard(viewModel, e) }
         if (e.notes.isNotEmpty()) {
             item {
@@ -402,6 +421,26 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
                     onClose()
                 }
             )
+        }
+        if (owed.isNotEmpty()) {
+            item {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    SectionLabel("between you")
+                    owed.forEach { o ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = Gap.xs)) {
+                            Text(
+                                (if (o.owedToMe) "owes you" else "you owe") + (o.amount?.let { " " + rupees(it) } ?: "") + (o.what.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                                fontSize = Ts.body, color = if (o.owedToMe) Flow.Emerald else c.text, modifier = Modifier.weight(1f)
+                            )
+                            Text(dayLabel(startOfDay(o.at)), fontSize = Ts.meta, color = c.muted)
+                        }
+                    }
+                }
+            }
+        }
+        if (theirIntents.isNotEmpty()) {
+            item { SectionLabel("open with ${e.name.split(" ").first()}", trailing = "${theirIntents.size}", modifier = Modifier.padding(top = Gap.xs)) }
+            items(theirIntents, key = { "i${it.id}" }) { i -> IntentRow(viewModel, i) }
         }
         if (related.isNotEmpty()) {
             item {
