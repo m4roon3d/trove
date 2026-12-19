@@ -543,6 +543,18 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun backfilledCount(): Int = entityStore.backfilled.size
 
+    init {
+        // Once: people and businesses that only came from bank, UPI or receipt messages are removed. Their payments stay in Spend.
+        if (!entityStore.payeesPruned) viewModelScope.launch {
+            runCatching {
+                val byId = dao.getAllMemories().associateBy { it.id }
+                entityStore.replaceAll { com.keepsakeai.app.people.PayeeRules.prune(it, byId) }
+                entityStore.payeesPruned = true
+                entities.value = entityStore.all()
+            }
+        }
+    }
+
     fun hideEntity(key: String) {
         entityStore.hide(key)
         entities.value = entityStore.all()
@@ -555,12 +567,15 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             isBackfilling.value = true
             val done = entityStore.backfilled
-            val todo = dao.getRecentMemories(300).filter { it.id !in done && it.source != CaptureSource.UPI_MESSAGE }.take(90)
+            val todo = dao.getRecentMemories(300).filter { m ->
+                m.id !in done && listOf("person", "place", "org", "project").any { com.keepsakeai.app.people.PayeeRules.keepMention(it, m) }
+            }.take(90)
             var found = 0
             todo.chunked(15).forEach { batch ->
                 val result = app.mindPilotClient.extractEntities(batch)
                 batch.forEach { m ->
-                    result[m.id].orEmpty().forEach { e -> entityStore.addMention(e.type, e.name, e.note, m.id, m.createdAt); found++ }
+                    result[m.id].orEmpty().filter { e -> com.keepsakeai.app.people.PayeeRules.keepMention(e.type, m) }
+                        .forEach { e -> entityStore.addMention(e.type, e.name, e.note, m.id, m.createdAt); found++ }
                 }
                 entityStore.backfilled = entityStore.backfilled + batch.map { it.id }
                 entities.value = entityStore.all()

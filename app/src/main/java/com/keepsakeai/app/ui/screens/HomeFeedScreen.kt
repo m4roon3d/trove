@@ -278,7 +278,7 @@ fun HomeFeedScreen(
                 )
                 HubView.PEOPLE -> peopleItems(
                     entities,
-                    unscanned = (allMemories.count { it.source != com.keepsakeai.app.data.local.CaptureSource.UPI_MESSAGE } - viewModel.backfilledCount()).coerceAtLeast(0),
+                    unscanned = (allMemories.count { m -> listOf("person", "place").any { com.keepsakeai.app.people.PayeeRules.keepMention(it, m) } } - viewModel.backfilledCount()).coerceAtLeast(0),
                     backfilling = backfilling,
                     onBackfill = { viewModel.backfillEntities() },
                     onOpen = { viewModel.openEntityKey.value = it }
