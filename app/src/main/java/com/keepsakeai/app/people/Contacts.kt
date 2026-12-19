@@ -152,3 +152,21 @@ class PickPhoneContact : androidx.activity.result.contract.ActivityResultContrac
     override fun parseResult(resultCode: Int, intent: android.content.Intent?): Uri? =
         intent?.data.takeIf { resultCode == android.app.Activity.RESULT_OK }
 }
+
+/** Hands off to the phone's own apps: trove never places a call or sends a message itself. */
+object Reach {
+    /** Opens the default phone app with the number filled in; you press call. No CALL_PHONE permission. */
+    fun dial(ctx: Context, phone: String) = runCatching {
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone)))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    /** Opens the WhatsApp chat with this number. */
+    fun whatsApp(ctx: Context, phone: String): Boolean {
+        val n = ContactMatch.whatsAppNumber(phone) ?: return false
+        return runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+    }
+}
