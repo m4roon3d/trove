@@ -38,6 +38,10 @@ object PeopleNudges {
         return null
     }
 
+    /** "MM-dd" as kept on a linked person. */
+    fun monthDayOf(md: String): Pair<Int, Int>? =
+        md.split("-").takeIf { it.size == 2 }?.let { (m, d) -> m.toIntOrNull()?.let { mo -> d.toIntOrNull()?.let { valid(mo, it) } } }
+
     private fun valid(month: Int, day: Int): Pair<Int, Int>? =
         if (month in 1..12 && day in 1..31 && runCatching { LocalDate.of(2024, month, day) }.isSuccess) month to day else null
 
@@ -45,12 +49,13 @@ object PeopleNudges {
     fun birthdays(entities: List<Entity>, now: Long, withinDays: Int = 7, zone: TimeZone = TimeZone.getDefault()): List<Birthday> {
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone.toZoneId()).toLocalDate()
         return entities.filter { it.type == "person" && !it.hidden }.mapNotNull { e ->
-            val note = e.notes.sortedByDescending { it.at }.firstOrNull { birthdayOf(it.note) != null } ?: return@mapNotNull null
-            val (mo, d) = birthdayOf(note.note)!!
+            val note = e.notes.sortedByDescending { it.at }.firstOrNull { birthdayOf(it.note) != null }
+            // A linked contact's birthday comes first; otherwise one you wrote down.
+            val (mo, d) = e.birthday?.let { monthDayOf(it) } ?: note?.let { birthdayOf(it.note) } ?: return@mapNotNull null
             fun on(y: Int): LocalDate = runCatching { LocalDate.of(y, mo, d) }.getOrElse { LocalDate.of(y, 3, 1) }   // 29 Feb in a non-leap year
             val next = on(today.year).let { if (it.isBefore(today)) on(today.year + 1) else it }
             val away = java.time.temporal.ChronoUnit.DAYS.between(today, next).toInt()
-            if (away in 0..withinDays) Birthday(e, away, note.memoryId) else null
+            if (away in 0..withinDays) Birthday(e, away, note?.memoryId ?: 0L) else null
         }.sortedBy { it.daysAway }
     }
 

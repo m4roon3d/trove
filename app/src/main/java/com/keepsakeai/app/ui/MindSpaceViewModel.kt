@@ -540,18 +540,20 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     val entities = MutableStateFlow(entityStore.all())
     val openEntityKey = MutableStateFlow<String?>(null)
     val isBackfilling = MutableStateFlow(false)
+    val contactsAllowed = MutableStateFlow(com.keepsakeai.app.people.ContactsBook.allowed(app))
 
     fun backfilledCount(): Int = entityStore.backfilled.size
 
     init {
         // Once: people and businesses that only came from bank, UPI or receipt messages are removed. Their payments stay in Spend.
-        if (!entityStore.payeesPruned) viewModelScope.launch {
-            runCatching {
+        viewModelScope.launch {
+            if (!entityStore.payeesPruned) runCatching {
                 val byId = dao.getAllMemories().associateBy { it.id }
-                entityStore.replaceAll { com.keepsakeai.app.people.PayeeRules.prune(it, byId) }
+                entityStore.replaceAll { com.keepsakeai.app.people.PayeeRules.prune(it, byId, keep = { e -> e.added || e.linked }) }
                 entityStore.payeesPruned = true
                 entities.value = entityStore.all()
             }
+            linkContacts()
         }
     }
 
@@ -559,6 +561,62 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         entityStore.hide(key)
         entities.value = entityStore.all()
         openEntityKey.value = null
+    }
+
+    // ── Contacts: linked, never imported ─────────────────────────
+
+    /** With contacts permission: links people whose name matches exactly one contact, and refreshes linked numbers and birthdays. */
+    fun linkContacts(fresh: Boolean = false) {
+        contactsAllowed.value = com.keepsakeai.app.people.ContactsBook.allowed(app)
+        if (!contactsAllowed.value) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val book = com.keepsakeai.app.people.ContactsBook.all(app, fresh)
+            if (book.isEmpty()) return@launch
+            entityStore.all().filter { it.type == "person" }.forEach { e ->
+                when {
+                    e.linked -> book.firstOrNull { it.key == e.contact }?.let { c ->
+                        if (c.phone != e.phone || c.birthday != e.birthday) entityStore.link(e.key, c.key, c.phone, c.birthday)
+                    }
+                    e.contact == null -> (com.keepsakeai.app.people.ContactMatch.match(e.name, book) as? com.keepsakeai.app.people.ContactMatch.One)
+                        ?.let { entityStore.link(e.key, it.contact.key, it.contact.phone, it.contact.birthday) }
+                }
+            }
+            entities.value = entityStore.all()
+        }
+    }
+
+    /** Contacts that might be [key] when the name matches more than one. */
+    fun contactOptions(key: String): List<com.keepsakeai.app.people.PhoneContact> {
+        val e = entities.value.firstOrNull { it.key == key } ?: return emptyList()
+        if (e.contact != null || !contactsAllowed.value) return emptyList()
+        return (com.keepsakeai.app.people.ContactMatch.match(e.name, com.keepsakeai.app.people.ContactsBook.all(app)) as? com.keepsakeai.app.people.ContactMatch.Many)?.options.orEmpty()
+    }
+
+    fun linkContact(key: String, c: com.keepsakeai.app.people.PhoneContact) {
+        val full = com.keepsakeai.app.people.ContactsBook.byKey(app, c.key) ?: c
+        entityStore.link(key, full.key, full.phone, full.birthday)
+        entities.value = entityStore.all()
+    }
+
+    fun notInContacts(key: String) {
+        entityStore.link(key, com.keepsakeai.app.data.preferences.Entity.NO_CONTACT)
+        entities.value = entityStore.all()
+    }
+
+    fun unlinkContact(key: String) {
+        entityStore.unlink(key)
+        entities.value = entityStore.all()
+    }
+
+    /** Someone picked with Android's contact picker: added to People (or linked, if already there) and opened. */
+    fun addPickedContact(uri: android.net.Uri, linkTo: String? = null) {
+        val c = com.keepsakeai.app.people.ContactsBook.fromPick(app, uri) ?: run { statusMessage.value = "Couldn't read that contact"; return }
+        val bday = com.keepsakeai.app.people.ContactsBook.byKey(app, c.key)?.birthday
+        val key = if (linkTo != null) { entityStore.link(linkTo, c.key, c.phone, bday); linkTo } else {
+            entityStore.addPerson(c.name, c.key, c.phone).also { k -> if (bday != null) entityStore.link(k, c.key, c.phone, bday) }
+        }
+        entities.value = entityStore.all()
+        openEntityKey.value = key
     }
 
     /** Finds people, places and projects in memories saved before this feature existed. */
@@ -808,6 +866,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
             reminders.value = reminderStore.all()
             todos.value = todoStore.all()
             entities.value = entityStore.all()
+            linkContacts(fresh = true)
             refreshPlace()
             refreshCalendar()
             if (emailStore.all().isNotEmpty()) com.keepsakeai.app.worker.EmailSyncWorker.runNow(app)
