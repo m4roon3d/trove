@@ -15,9 +15,19 @@ data class Entity(
     val notes: List<EntityNote> = emptyList(),
     val memoryIds: List<Long> = emptyList(),
     val hidden: Boolean = false,
+    /** The phone contact this person is linked to (its lookup key), [NO_CONTACT] when you said they aren't in contacts. */
+    val contact: String? = null,
+    /** Number and birthday ("MM-dd") as last read from the contact; the contact stays the source. */
+    val phone: String? = null,
+    val birthday: String? = null,
+    /** Added by you ("+ person"), so kept even with no cards yet. */
+    val added: Boolean = false,
 ) {
     val key: String get() = entityKey(type, name)
     val lastSeen: Long get() = notes.maxOfOrNull { it.at } ?: 0L
+    val linked: Boolean get() = contact != null && contact != NO_CONTACT
+
+    companion object { const val NO_CONTACT = "-" }
 }
 
 fun entityKey(type: String, name: String) = type.lowercase(Locale.ROOT) + ":" + name.trim().lowercase(Locale.ROOT)
@@ -53,7 +63,11 @@ class EntityStore(context: Context) {
                 o.getString("name"), o.getString("type"),
                 List(notes.length()) { j -> notes.getJSONObject(j).let { n -> EntityNote(n.optLong("m"), n.optString("t"), n.optLong("at")) } },
                 List(ids.length()) { j -> ids.getLong(j) },
-                o.optBoolean("hidden")
+                o.optBoolean("hidden"),
+                o.optString("contact").ifBlank { null },
+                o.optString("phone").ifBlank { null },
+                o.optString("bday").ifBlank { null },
+                o.optBoolean("added")
             )
         }
     }.getOrDefault(emptyList())
@@ -65,6 +79,12 @@ class EntityStore(context: Context) {
                 JSONObject().put("name", e.name).put("type", e.type).put("hidden", e.hidden)
                     .put("notes", JSONArray(e.notes.takeLast(40).map { JSONObject().put("m", it.memoryId).put("t", it.note).put("at", it.at) }))
                     .put("ids", JSONArray(e.memoryIds.takeLast(200)))
+                    .apply {
+                        e.contact?.let { put("contact", it) }
+                        e.phone?.let { put("phone", it) }
+                        e.birthday?.let { put("bday", it) }
+                        if (e.added) put("added", true)
+                    }
             )
         }
         prefs.edit().putString("items", arr.toString()).apply()
@@ -104,7 +124,26 @@ class EntityStore(context: Context) {
 
     fun forgetMemory(memoryId: Long) = save(all().map { e ->
         e.copy(memoryIds = e.memoryIds - memoryId, notes = e.notes.filterNot { it.memoryId == memoryId })
-    }.filter { it.memoryIds.isNotEmpty() })
+    }.filter { it.memoryIds.isNotEmpty() || it.added || it.linked })
+
+    /** Adds someone you picked from contacts, or links them if they're already here. Returns their key. */
+    fun addPerson(name: String, contact: String?, phone: String?): String {
+        val clean = name.trim().take(48)
+        val items = all().toMutableList()
+        val match = items.firstOrNull { it.type == "person" && it.contact != null && it.contact == contact }
+            ?: matchEntity(items, "person", clean)
+        val e = if (match == null) Entity(clean, "person", contact = contact, phone = phone, added = true).also { items += it }
+        else match.copy(contact = contact ?: match.contact, phone = phone ?: match.phone, hidden = false, added = true)
+            .also { items[items.indexOf(match)] = it }
+        save(items)
+        return e.key
+    }
+
+    /** Links [key] to a contact, or marks them as not in contacts with [Entity.NO_CONTACT]. */
+    fun link(key: String, contact: String, phone: String? = null, birthday: String? = null) =
+        save(all().map { if (it.key == key) it.copy(contact = contact, phone = phone, birthday = birthday) else it })
+
+    fun unlink(key: String) = save(all().map { if (it.key == key) it.copy(contact = null, phone = null, birthday = null) else it })
 
     var backfilled: Set<Long>
         get() = prefs.getStringSet("backfilled", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()

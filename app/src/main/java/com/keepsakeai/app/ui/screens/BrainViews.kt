@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Place
@@ -255,7 +257,17 @@ fun LazyStaggeredGridScope.peopleItems(
     backfilling: Boolean,
     onBackfill: () -> Unit,
     onOpen: (String) -> Unit,
+    contactsAllowed: Boolean = false,
+    onAddPerson: () -> Unit = {},
+    onAllowContacts: () -> Unit = {},
 ) {
+    item(span = StaggeredGridItemSpan.FullLine, key = "peopleActions") {
+        val c = LocalFlow.current
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap.s), verticalAlignment = Alignment.CenterVertically) {
+            GlassButton("+ person", onClick = onAddPerson, icon = Icons.Rounded.PersonAdd, tint = Flow.Indigo)
+            if (!contactsAllowed) GlassButton("link contacts", onClick = onAllowContacts, icon = Icons.Rounded.Contacts, tint = c.muted)
+        }
+    }
     if (unscanned > 0 || backfilling) {
         item(span = StaggeredGridItemSpan.FullLine, key = "backfill") {
             val c = LocalFlow.current
@@ -357,6 +369,7 @@ fun EntityScreen(viewModel: MindSpaceViewModel, key: String, onClose: () -> Unit
                 }
             }
         }
+        if (e.type == "person" && e.contact == null) item { com.keepsakeai.app.ui.components.ContactLinkCard(viewModel, e) }
         if (e.notes.isNotEmpty()) {
             item {
                 GlassCard(Modifier.fillMaxWidth()) {

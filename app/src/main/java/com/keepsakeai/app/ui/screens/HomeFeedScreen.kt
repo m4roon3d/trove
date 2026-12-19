@@ -208,6 +208,13 @@ fun HomeFeedScreen(
     val todos by viewModel.todos.collectAsState()
     val entities by viewModel.entities.collectAsState()
     val backfilling by viewModel.isBackfilling.collectAsState()
+    val contactsAllowed by viewModel.contactsAllowed.collectAsState()
+    val pickContact = rememberLauncherForActivityResult(com.keepsakeai.app.people.PickPhoneContact()) { uri ->
+        uri?.let { viewModel.addPickedContact(it) }
+    }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        viewModel.linkContacts(fresh = true)
+    }
     val openTodos = todos.count { !it.done }
     val dueToday = todos.count { !it.done && it.due != null && it.due < com.keepsakeai.app.ui.spend.startOfDay(System.currentTimeMillis()) + com.keepsakeai.app.ui.spend.DAY }
 
@@ -281,7 +288,10 @@ fun HomeFeedScreen(
                     unscanned = (allMemories.count { m -> listOf("person", "place").any { com.keepsakeai.app.people.PayeeRules.keepMention(it, m) } } - viewModel.backfilledCount()).coerceAtLeast(0),
                     backfilling = backfilling,
                     onBackfill = { viewModel.backfillEntities() },
-                    onOpen = { viewModel.openEntityKey.value = it }
+                    onOpen = { viewModel.openEntityKey.value = it },
+                    contactsAllowed = contactsAllowed,
+                    onAddPerson = { pickContact.launch(Unit) },
+                    onAllowContacts = { contactsPermission.launch(android.Manifest.permission.READ_CONTACTS) }
                 )
                 HubView.TIMELINE -> timelineItems(allMemories, expenses, onOpen = { viewModel.openMemory(it) })
                 HubView.FACTS -> factItems(facts, onAdd = { viewModel.addFact(it) }, onPin = { viewModel.togglePin(it) }, onDelete = { viewModel.deleteFact(it) })
