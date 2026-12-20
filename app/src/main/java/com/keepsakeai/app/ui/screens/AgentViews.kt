@@ -183,7 +183,7 @@ fun LazyStaggeredGridScope.agentItems(viewModel: MindSpaceViewModel) {
                         }
                         Switch(checked = on, onCheckedChange = { on = it; viewModel.setAgentEnabled(id, it) })
                     }
-                    if (on && id != AgentId.PILOT) Row(Modifier.padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (on && id != AgentId.PILOT && id != AgentId.EAT) Row(Modifier.padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("do safe things without asking", fontSize = Ts.meta, color = c.muted, modifier = Modifier.weight(1f))
                         Switch(checked = auto, onCheckedChange = { auto = it; viewModel.setAgentAuto(id, it) })
                     }

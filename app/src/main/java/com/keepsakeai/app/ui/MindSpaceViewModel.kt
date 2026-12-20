@@ -1190,6 +1190,38 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Bumped to bring the Pilot tab forward with an answer on its way. */
+    val showPilot = MutableStateFlow(0)
+
+    /**
+     * "Where should we eat tonight?": three picks from your taste, who you're with, what's open now and the weather.
+     * Runs as a Pilot job, so the answer and its proposals show in Pilot.
+     */
+    fun eatTonight(with: List<String> = emptyList()) {
+        if (isAskingPilot.value) return
+        val question = "Where should we eat tonight?" + if (with.isNotEmpty()) " (with ${with.joinToString(", ")})" else ""
+        pilotLastQuestion.value = question
+        showPilot.value++
+        viewModelScope.launch {
+            isAskingPilot.value = true
+            pilotProposals.value = emptyList()
+            pilotSources.value = emptyMap()
+            val r = com.keepsakeai.app.agent.AgentRunner.run(
+                app, com.keepsakeai.app.agent.AgentId.EAT, com.keepsakeai.app.agent.EatTonight.prompt(with, java.time.LocalTime.now()),
+                maxSteps = 7, keyPrefix = "eat:${System.currentTimeMillis()}",
+            )
+            pilotResponses.value = listOf(
+                com.keepsakeai.app.ai.MindPilotResponse(
+                    com.keepsakeai.app.ai.AiProvider.GEMINI,
+                    r.summary.ifBlank { r.error ?: "I couldn't find picks right now." },
+                    isError = r.summary.isBlank() && r.actions.isEmpty(),
+                )
+            )
+            pilotProposals.value = r.actions
+            isAskingPilot.value = false
+        }
+    }
+
     fun runMindPilot(query: String) {
         if (query.isBlank()) return
         // Agent mode: Pilot works through the job with trove's tools and proposes what to do.

@@ -45,7 +45,8 @@ object AgentRunner {
         val key = app.apiKeyStore.geminiKey
         if (key.isBlank()) return@withContext Result("", emptyList(), emptyList(), "Add a Gemini key in Settings to use agents.")
         val inbox = AgentInbox(app)
-        val counted = agent != AgentId.PILOT
+        // Jobs you start yourself (Pilot, where to eat) don't use the background agents' daily allowance.
+        val counted = agent != AgentId.PILOT && agent != AgentId.EAT
         val steps = mutableListOf<String>()
         val actions = mutableListOf<AgentAction>()
 
