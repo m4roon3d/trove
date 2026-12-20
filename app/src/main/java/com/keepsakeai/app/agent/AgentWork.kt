@@ -240,6 +240,23 @@ object AgentWork {
         // Your year: from 26 Dec to 7 Jan, once.
         if (on(AgentId.YEAR)) runCatching { YearWrap.run(app, force = only == AgentId.YEAR) }
 
+        // Paperwork scout: weekly, documents on the phone with an end date → expiries. Rules only; text stays on the phone.
+        if (on(AgentId.PAPERS)) runCatching {
+            if (only == AgentId.PAPERS || now - inbox.lastRun("papers") > 6 * DAY) {
+                val files = com.keepsakeai.app.phone.PhoneIndexDb.get(app).dao().all()
+                val finds = com.keepsakeai.app.phone.PaperworkScout.finds(files, com.keepsakeai.app.data.preferences.ReminderStore(app).all(), now)
+                val fmt = SimpleDateFormat("d MMM yyyy", Locale.ENGLISH)
+                propose(app, finds.map { f ->
+                    AgentAction(
+                        0, AgentId.PAPERS, "🗂️ ${f.title} ends ${fmt.format(Date(f.endsAt))}", "Found on your phone. Keep it as an expiry so trove reminds you in time?",
+                        tool = "add_expiry", args = org.json.JSONObject().put("title", f.title).put("at", f.endsAt).put("uri", f.uri).toString(),
+                        key = "papers:${f.title.lowercase(Locale.ROOT)}:${f.endsAt / DAY}",
+                    )
+                })
+                inbox.markRun("papers")
+            }
+        }
+
         // Renewals helper: how to renew things that are about to end, started in good time.
         if (on(AgentId.RENEW)) runCatching { Renewals.run(app) { enough(app, it) } }
 
