@@ -205,6 +205,9 @@ object AgentWork {
         // Monthly recap: in the first days of a month, once.
         if (on(AgentId.RECAP)) runCatching { MonthlyRecap.run(app, force = only == AgentId.RECAP) }
 
+        // Your year: from 26 Dec to 7 Jan, once.
+        if (on(AgentId.YEAR)) runCatching { YearWrap.run(app, force = only == AgentId.YEAR) }
+
         // Renewals helper: how to renew things that are about to end, started in good time.
         if (on(AgentId.RENEW)) runCatching { Renewals.run(app) { enough(app, it) } }
 

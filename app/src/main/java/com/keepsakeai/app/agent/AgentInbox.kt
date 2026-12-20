@@ -13,6 +13,7 @@ enum class AgentId(val label: String, val emoji: String, val about: String) {
     FOLLOWUP("Follow-ups", "🔁", "Promises in your notes (\"call him Friday\") turned into to-dos."),
     PEOPLE("People", "🎂", "Gift ideas before birthdays, from what you've saved about them."),
     CONCERTS("Concerts near you", "🎤", "Weekly: concerts in your city over the next three months, matched to the music you save."),
+    YEAR("Your year", "🎆", "From 26 December: your year in one page, with the places, people, trips and photos that made it."),
     RECAP("Monthly recap", "🗞️", "On the 1st, a short story of last month: places, highlights, money and what got done, with photos."),
     RENEW("Renewals helper", "🪪", "Before a passport, licence, insurance or similar ends, looks up how to renew it and when to start."),
     SPLIT("Split & settle", "💸", "After an outing with people where you paid, offers to split it and tracks each share until it comes in."),
