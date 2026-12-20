@@ -295,7 +295,8 @@ private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Pale
                 Row(GlanceModifier.fillMaxWidth().height(40.dp)) {
                     Capture(chip, text, R.drawable.ic_glyph_note, "note", "note")
                     Spacer(GlanceModifier.width(6.dp))
-                    Capture(chip, text, R.drawable.ic_glyph_mic, "voice", "journal")
+                    Capture(chip, text, R.drawable.ic_glyph_mic, "voice note", "journal",
+                        androidx.glance.appwidget.action.actionStartActivity<com.keepsakeai.app.voice.VoiceNoteActivity>())
                     Spacer(GlanceModifier.width(6.dp))
                     Capture(chip, text, R.drawable.ic_glyph_camera, "photo", "camera")
                     Spacer(GlanceModifier.width(6.dp))
@@ -307,9 +308,9 @@ private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Pale
 }
 
 @Composable
-private fun RowScope.Capture(bg: Color, fg: Color, icon: Int, label: String, tab: String) {
+private fun RowScope.Capture(bg: Color, fg: Color, icon: Int, label: String, tab: String, action: androidx.glance.action.Action = openApp(tab)) {
     Box(
-        GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(14.dp).background(ColorProvider(bg)).clickable(openApp(tab)),
+        GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(14.dp).background(ColorProvider(bg)).clickable(action),
         contentAlignment = Alignment.Center
     ) { Image(ImageProvider(icon), label, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(ColorProvider(fg))) }
 }
