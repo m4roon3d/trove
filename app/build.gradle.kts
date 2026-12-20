@@ -34,12 +34,20 @@ android {
     }
 
     signingConfigs {
-        // Fixed debug key (committed) so every CI build can install over the last one.
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // With the private release key set up (CI secrets → keystore.properties), every build is signed with it,
+            // so trove, Meter Mate and Radar stay linked. Without it, the committed debug key.
+            if (keystorePropsFile.exists()) {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            } else {
+                storeFile = file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
         create("release") {
             if (keystorePropsFile.exists()) {
