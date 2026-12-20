@@ -17,6 +17,7 @@ enum class AgentId(val label: String, val emoji: String, val about: String) {
     KEEP("Keep in touch", "👋", "Now and then, someone you used to see often and haven't for a while, with a call or WhatsApp button."),
     RECAP("Monthly recap", "🗞️", "On the 1st, a short story of last month: places, highlights, money and what got done, with photos."),
     PAPERS("Paperwork scout", "🗂️", "Weekly: policies, IDs, warranties and certificates on your phone with an end date, kept as expiries. Reads text on the phone only."),
+    EAT("Where to eat", "🍽️", "In the evening, on tap: three places for tonight from your taste, who you're with, what's open and the weather."),
     RENEW("Renewals helper", "🪪", "Before a passport, licence, insurance or similar ends, looks up how to renew it and when to start."),
     SPLIT("Split & settle", "💸", "After an outing with people where you paid, offers to split it and tracks each share until it comes in."),
     WEEKEND("Weekend planner", "🗓️", "On Friday evening, plans your weekend from your list, the weather, your calendar and what's open."),

@@ -165,6 +165,8 @@ class MainActivity : FragmentActivity() {
                 }
                 val draft by viewModel.pilotDraft.collectAsState()
                 LaunchedEffect(draft) { if (draft != null) selectedTab = TAB_PILOT }
+                val showPilot by viewModel.showPilot.collectAsState()
+                LaunchedEffect(showPilot) { if (showPilot > 0) selectedTab = TAB_PILOT }
                 val wanted = requestedTab.intValue
                 LaunchedEffect(wanted) {
                     if (wanted >= 0) {
