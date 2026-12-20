@@ -296,7 +296,7 @@ private fun TroveContent(context: Context, wid: Int, style: WidgetStyle, p: Pale
                     Capture(chip, text, R.drawable.ic_glyph_note, "note", "note")
                     Spacer(GlanceModifier.width(6.dp))
                     Capture(chip, text, R.drawable.ic_glyph_mic, "voice note", "journal",
-                        androidx.glance.appwidget.action.actionStartActivity<com.keepsakeai.app.voice.VoiceNoteActivity>())
+                        androidx.glance.action.actionStartActivity<com.keepsakeai.app.voice.VoiceNoteActivity>())
                     Spacer(GlanceModifier.width(6.dp))
                     Capture(chip, text, R.drawable.ic_glyph_camera, "photo", "camera")
                     Spacer(GlanceModifier.width(6.dp))
