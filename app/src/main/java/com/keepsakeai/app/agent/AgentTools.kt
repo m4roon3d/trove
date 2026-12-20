@@ -32,7 +32,7 @@ import java.util.Locale
 object AgentTools {
 
     /** Actions that only add or tidy trove's own things, so they may run without asking when allowed. */
-    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested", "gift_idea")
+    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested", "gift_idea", "add_expiry")
 
     /** Actions that need you there: they open another app. */
     val NEEDS_SCREEN = setOf("add_calendar_event", "open_link", "reach")
@@ -190,6 +190,7 @@ object AgentTools {
         "reach" -> "Call ${a.optString("name")}"
         "concert_interested" -> "Keep on your list: ${a.optString("title")} · ${a.optString("date")}"
         "split_bill" -> "Track who owes you"
+        "add_expiry" -> "Keep as an expiry: ${a.optString("title")}"
         "gift_idea" -> "Gift for ${a.optString("person")}: ${a.optString("idea")}" + (a.optDouble("price").takeIf { !it.isNaN() && it > 0 }?.let { " · ₹${it.toLong()}" } ?: "")
         else -> name
     }
@@ -256,6 +257,13 @@ object AgentTools {
                 )
                 val intent = com.keepsakeai.app.intents.engine.IntentEngine.add(app, "event", title, id, dueAt = at)
                 JSONObject().put("card", id).put("intent", intent.id).toString()
+            }
+            "add_expiry" -> {
+                // Shows in expiries with its alerts; the Renewals helper and Radar pick it up from there.
+                val at = x.getLong("at")
+                val r = ReminderStore(app).add(force = true, r = KeepReminder(at + x.optString("uri").hashCode(), "${x.optString("title")} ends".take(80), at,
+                    com.keepsakeai.app.expiry.Expiries.KIND, 0L, hasTime = false))
+                JSONObject().put("reminder", r.id).toString()
             }
             "gift_idea" -> {
                 // On their gift list: Look-out watches the price, the agenda and nudges remind before the day.
