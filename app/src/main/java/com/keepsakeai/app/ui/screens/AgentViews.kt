@@ -78,8 +78,14 @@ fun AgentActionCard(a: AgentAction, onApprove: () -> Unit, onDismiss: () -> Unit
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     GlassButton("tickets", onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(gigUrl))) } })
                 }
+                // Keep in touch: WhatsApp alongside call.
+                val reachPhone = if (a.tool == "reach") runCatching { org.json.JSONObject(a.args).optString("phone") }.getOrNull()?.takeIf { it.isNotBlank() } else null
+                if (reachPhone != null && com.keepsakeai.app.people.ContactMatch.whatsAppNumber(reachPhone) != null) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    GlassButton("whatsapp", onClick = { com.keepsakeai.app.people.Reach.whatsApp(ctx, reachPhone) })
+                }
                 if (a.actionable) GradientButton(
-                    when (a.tool) { "open_link" -> "open"; "add_calendar_event" -> "add to calendar"; "close_todo" -> "mark done"; "rename_card" -> "rename"; "concert_interested" -> "interested"; "split_bill" -> "split it"; else -> "approve" },
+                    when (a.tool) { "reach" -> "call"; "open_link" -> "open"; "add_calendar_event" -> "add to calendar"; "close_todo" -> "mark done"; "rename_card" -> "rename"; "concert_interested" -> "interested"; "split_bill" -> "split it"; else -> "approve" },
                     onClick = onApprove, modifier = Modifier.weight(1f)
                 ) else GradientButton("got it", onClick = onApprove, modifier = Modifier.weight(1f))
             }
