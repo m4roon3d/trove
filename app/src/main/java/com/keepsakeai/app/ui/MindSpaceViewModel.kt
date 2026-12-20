@@ -318,6 +318,17 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { currentPlace.value = DeviceContext.currentPlace(app) }
     }
 
+    // ── Boards: searches you keep ─────────────────────────────
+    private val boardStore = com.keepsakeai.app.feed.BoardStore(app)
+    val boards = MutableStateFlow(boardStore.all())
+
+    fun saveBoard(query: String) {
+        boardStore.add(query); boards.value = boardStore.all()
+        statusMessage.value = "Kept as a board"
+    }
+
+    fun removeBoard(id: Long) { boardStore.remove(id); boards.value = boardStore.all() }
+
     fun runSemanticSearch(query: String) {
         searchQuery.value = query
         if (query.isBlank()) {
