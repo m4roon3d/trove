@@ -36,10 +36,14 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CenterFocusWeak
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Mic
@@ -98,7 +102,7 @@ fun collectionAccent(name: String): Pair<Color, Color> = when (name) {
     else -> Flow.Indigo to Flow.Sky
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeFeedScreen(
     viewModel: MindSpaceViewModel,
@@ -251,6 +255,15 @@ fun HomeFeedScreen(
                     modifier = Modifier.weight(1f)
                 )
                 if (searching) {
+                    val boardsNow by viewModel.boards.collectAsState()
+                    if (boardsNow.none { com.keepsakeai.app.feed.BoardRules.same(it.query, searchQuery) }) {
+                        Spacer(Modifier.width(Gap.s))
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(c.glass)
+                                .clickable { viewModel.saveBoard(searchQuery) },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.BookmarkAdd, "Keep as a board", tint = c.muted) }
+                    }
                     Spacer(Modifier.width(Gap.s))
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(c.glass)
@@ -265,6 +278,40 @@ fun HomeFeedScreen(
             item(span = StaggeredGridItemSpan.FullLine) {
                 val agentPending = viewModel.agentActions.collectAsState().value.count { it.status == com.keepsakeai.app.agent.AgentAction.PENDING }
                 HubPills(hubView, openTodos, entities.count { !it.hidden }, facts.size, com.keepsakeai.app.expiry.Expiries.list(reminders, System.currentTimeMillis()).size, reviewPending.size, agentPending) { hubView = it }
+            }
+        }
+        // Boards: searches you kept. Tap to open (the search runs again, so it's always current); long-press to remove.
+        if (!searching && hubView == HubView.KEEPSAKES) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "boards") {
+                val boardsNow by viewModel.boards.collectAsState()
+                if (boardsNow.isNotEmpty()) {
+                    var removing by remember { mutableStateOf<com.keepsakeai.app.feed.Board?>(null) }
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap.s)) {
+                        items(boardsNow.size, key = { boardsNow[it].id }) { i ->
+                            val b = boardsNow[i]
+                            Row(
+                                Modifier.clip(RoundedCornerShape(50)).background(c.glass)
+                                    .border(1.dp, c.glassBorder, RoundedCornerShape(50))
+                                    .combinedClickable(onClick = { viewModel.runSemanticSearch(b.query) }, onLongClick = { removing = b })
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Bookmark, null, tint = c.muted, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(b.name, fontSize = Ts.meta, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 1)
+                            }
+                        }
+                    }
+                    removing?.let { b ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { removing = null },
+                            title = { Text("Remove \"${b.name}\"?") },
+                            text = { Text("Only the board goes; your cards stay.") },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = { viewModel.removeBoard(b.id); removing = null }) { Text("Remove") } },
+                            dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = null }) { Text("Keep") } }
+                        )
+                    }
+                }
             }
         }
         if (!searching && hubView != HubView.KEEPSAKES) {
