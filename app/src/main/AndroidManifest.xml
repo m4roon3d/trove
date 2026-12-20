@@ -125,6 +125,25 @@
             </intent-filter>
         </service>
 
+        <!-- Voice note from anywhere: a small sheet that listens at once, then trove keeps it in the background. -->
+        <activity
+            android:name=".voice.VoiceNoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".voice.VoiceNoteTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_glyph_mic"
+            android:label="Voice note to trove"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Home-screen widgets (Glance). The Today widget keeps the old receiver name so widgets already placed survive. -->
         <receiver
             android:name=".widget.MindSpaceWidgetReceiver"

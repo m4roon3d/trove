@@ -12,4 +12,6 @@
     <string name="shortcut_pilot_long">Ask trove Pilot</string>
     <string name="shortcut_journal">journal</string>
     <string name="shortcut_journal_long">Voice journal</string>
+    <string name="shortcut_voice">Voice note</string>
+    <string name="shortcut_voice_long">Say something to keep</string>
 </resources>

@@ -15,6 +15,17 @@
         </intent>
     </shortcut>
     <shortcut
+        android:shortcutId="voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_journal"
+        android:shortcutShortLabel="@string/shortcut_voice"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.keepsakeai.app"
+            android:targetClass="com.keepsakeai.app.voice.VoiceNoteActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="pilot"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_pilot"
