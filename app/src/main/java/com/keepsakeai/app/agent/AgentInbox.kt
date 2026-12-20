@@ -11,7 +11,7 @@ enum class AgentId(val label: String, val emoji: String, val about: String) {
     COMPARE("Shortlist comparer", "⚖️", "Compares stays, flats or places you've saved for the same thing."),
     TRIP("Trip agent", "🧳", "Before a trip: plan, weather, packing, check-in reminders, saved places there."),
     FOLLOWUP("Follow-ups", "🔁", "Promises in your notes (\"call him Friday\") turned into to-dos."),
-    PEOPLE("People", "🎂", "Gift ideas before birthdays, from what you've saved about them."),
+    PEOPLE("Gift concierge", "🎁", "Three weeks before a birthday: three gifts that fit them, with prices and links. Look-out watches the prices."),
     CONCERTS("Concerts near you", "🎤", "Weekly: concerts in your city over the next three months, matched to the music you save."),
     YEAR("Your year", "🎆", "From 26 December: your year in one page, with the places, people, trips and photos that made it."),
     KEEP("Keep in touch", "👋", "Now and then, someone you used to see often and haven't for a while, with a call or WhatsApp button."),
