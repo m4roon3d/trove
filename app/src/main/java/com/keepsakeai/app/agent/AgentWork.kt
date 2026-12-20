@@ -136,17 +136,25 @@ object AgentWork {
             }
         }
 
-        // People: gift ideas a week before birthdays.
+        // Gift concierge: three weeks before birthdays, three specific gifts with prices and links.
         if (on(AgentId.PEOPLE)) runCatching {
-            PeopleNudges.birthdays(EntityStore(app).all(), now, 7).filter { it.daysAway in 1..7 }.forEach { b ->
+            PeopleNudges.birthdays(EntityStore(app).all(), now, 21).filter { it.daysAway in 1..21 }.forEach { b ->
                 val name = b.entity.name
-                if (enough(app, 6) && inbox.firstTime("bday:${name.lowercase(Locale.ROOT)}:${today.year}")) {
+                val first = name.split(" ").first()
+                val day = today.plusDays(b.daysAway.toLong())
+                val by = day.minusDays(if (b.daysAway > 7) 3 else 1)
+                if (enough(app, 8) && inbox.firstTime("bday:${name.lowercase(Locale.ROOT)}:${today.year}")) {
                     AgentRunner.run(
                         app, AgentId.PEOPLE,
-                        "$name's birthday is in ${b.daysAway} day${if (b.daysAway > 1) "s" else ""}. Using what the user saved about them (person, search_saved), " +
-                            "suggest 4 thoughtful gift ideas that fit them, with a rough price in ₹ and where to get it. Save them with save_note " +
-                            "titled \"Gift ideas for $name\" in collection People, and propose a to-do to get one, due 2 days before the birthday.",
-                        maxSteps = 6, keyPrefix = "bday:$name:${today.year}",
+                        "$name's birthday is on ${day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))} " +
+                            "(in ${b.daysAway} day${if (b.daysAway > 1) "s" else ""}). Be their gift concierge. First read person(\"$name\") and " +
+                            "search_saved for what the user saved about them and for gifts given to them before (don't repeat a past gift). Then pick 3 " +
+                            "thoughtful, specific gifts that fit them at different prices. For each, use web_search to find a real product page " +
+                            "in India (Amazon.in, Flipkart, Nykaa, the brand's own store or similar) with today's price. Propose gift_idea for each " +
+                            "(person \"$name\", by ${by}). Then save ONE card with save_note titled \"Gifts for $first\" in collection People: " +
+                            "each idea with why it fits, price and link. If you know too little about them, say so in the card and suggest 3 safe " +
+                            "ideas anyway.",
+                        maxSteps = 9, keyPrefix = "bday:$name:${today.year}",
                     )
                 }
             }

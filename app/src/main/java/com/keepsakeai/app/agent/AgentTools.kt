@@ -32,7 +32,7 @@ import java.util.Locale
 object AgentTools {
 
     /** Actions that only add or tidy trove's own things, so they may run without asking when allowed. */
-    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested")
+    val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested", "gift_idea")
 
     /** Actions that need you there: they open another app. */
     val NEEDS_SCREEN = setOf("add_calendar_event", "open_link", "reach")
@@ -76,6 +76,11 @@ object AgentTools {
             fn("save_note", "Propose saving a note card (a plan, itinerary, comparison, checklist, gift ideas). Markdown allowed.",
                 mapOf("title" to ("string" to "card title"), "text" to ("string" to "the content"), "collection" to ("string" to "optional, e.g. Travel, Plans, People")),
                 listOf("title", "text")),
+            fn("gift_idea", "Propose keeping one gift idea for a person on their list. trove then watches its price and reminds them before the day.",
+                mapOf("person" to ("string" to "who it's for"), "idea" to ("string" to "the gift, specific (brand and model if any)"),
+                    "price" to ("number" to "rough price in ₹"), "url" to ("string" to "a real product page from web_search"),
+                    "why" to ("string" to "why it fits them, in a sentence"), "by" to ("string" to "get it by, yyyy-MM-dd")),
+                listOf("person", "idea", "why")),
             fn("rename_card", "Propose a clearer title for a saved card.", mapOf("id" to ("integer" to "card id"), "title" to ("string" to "new title")), listOf("id", "title")),
             fn("close_todo", "Propose marking a to-do done.", mapOf("id" to ("integer" to "to-do id"), "why" to ("string" to "short reason")), listOf("id")),
             fn("open_link", "Propose opening a link for the user, e.g. a page to cancel a subscription.",
@@ -185,6 +190,7 @@ object AgentTools {
         "reach" -> "Call ${a.optString("name")}"
         "concert_interested" -> "Keep on your list: ${a.optString("title")} · ${a.optString("date")}"
         "split_bill" -> "Track who owes you"
+        "gift_idea" -> "Gift for ${a.optString("person")}: ${a.optString("idea")}" + (a.optDouble("price").takeIf { !it.isNaN() && it > 0 }?.let { " · ₹${it.toLong()}" } ?: "")
         else -> name
     }
 
@@ -250,6 +256,14 @@ object AgentTools {
                 )
                 val intent = com.keepsakeai.app.intents.engine.IntentEngine.add(app, "event", title, id, dueAt = at)
                 JSONObject().put("card", id).put("intent", intent.id).toString()
+            }
+            "gift_idea" -> {
+                // On their gift list: Look-out watches the price, the agenda and nudges remind before the day.
+                val by = x.optString("by").takeIf { it.isNotBlank() }?.let { parseWhen(it) }
+                val subject = x.optString("idea").take(100)
+                val i = com.keepsakeai.app.intents.engine.IntentEngine.add(app, "gift", subject, null, person = x.optString("person"), dueAt = by,
+                    target = x.optDouble("price").takeIf { !it.isNaN() && it > 0 })
+                JSONObject().put("intent", i.id).toString()
             }
             "split_bill" -> {
                 val store = com.keepsakeai.app.intents.OwedStore(app)
