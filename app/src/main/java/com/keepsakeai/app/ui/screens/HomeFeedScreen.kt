@@ -328,6 +328,11 @@ fun HomeFeedScreen(
                 com.keepsakeai.app.ui.components.WhosWithCard(viewModel, allMemories.size)
             }
 
+            // Evenings: where to eat tonight.
+            item(key = "eat_tonight", span = StaggeredGridItemSpan.FullLine) {
+                com.keepsakeai.app.ui.components.EatTonightCard(viewModel)
+            }
+
             // Parcels arriving today or tomorrow (from shop and courier SMS).
             item(key = "deliveries", span = StaggeredGridItemSpan.FullLine) { DeliveriesCard(viewModel) }
 
