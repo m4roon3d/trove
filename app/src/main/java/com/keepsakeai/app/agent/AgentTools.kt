@@ -35,7 +35,7 @@ object AgentTools {
     val SAFE = setOf("add_todo", "add_reminder", "save_note", "rename_card", "close_todo", "split_bill", "concert_interested")
 
     /** Actions that need you there: they open another app. */
-    val NEEDS_SCREEN = setOf("add_calendar_event", "open_link")
+    val NEEDS_SCREEN = setOf("add_calendar_event", "open_link", "reach")
 
     private fun fn(name: String, description: String, props: Map<String, Pair<String, String>>, required: List<String> = emptyList()): JSONObject {
         val p = JSONObject()
@@ -182,6 +182,7 @@ object AgentTools {
         "rename_card" -> "Rename a card to \"${a.optString("title")}\""
         "close_todo" -> "Mark a to-do done"
         "open_link" -> "Open: ${a.optString("label")}"
+        "reach" -> "Call ${a.optString("name")}"
         "concert_interested" -> "Keep on your list: ${a.optString("title")} · ${a.optString("date")}"
         "split_bill" -> "Track who owes you"
         else -> name
@@ -289,6 +290,10 @@ object AgentTools {
             }
             "open_link" -> {
                 withContext(Dispatchers.Main) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(x.optString("url")))) }
+                null
+            }
+            "reach" -> {
+                withContext(Dispatchers.Main) { com.keepsakeai.app.people.Reach.dial(context, x.optString("phone")) }
                 null
             }
             else -> null

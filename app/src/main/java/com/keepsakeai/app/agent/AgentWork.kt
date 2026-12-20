@@ -205,6 +205,30 @@ object AgentWork {
         // Monthly recap: in the first days of a month, once.
         if (on(AgentId.RECAP)) runCatching { MonthlyRecap.run(app, force = only == AgentId.RECAP) }
 
+        // Keep in touch: at most one person a week, from outings you tagged. Rules only.
+        if (on(AgentId.KEEP)) runCatching {
+            val wk = "${today.get(IsoFields.WEEK_BASED_YEAR)}w${today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+            val prefs = app.getSharedPreferences("keep_in_touch", Context.MODE_PRIVATE)
+            if (only == AgentId.KEEP || prefs.getString("week", "") != wk) {
+                val people = com.keepsakeai.app.data.preferences.EntityStore(app).all()
+                val nudged = prefs.all.filterKeys { it.startsWith("p:") }.mapNotNull { (k, v) -> (v as? Long)?.let { k.drop(2) to it } }.toMap()
+                val n = com.keepsakeai.app.people.KeepInTouch.due(people, app.database.dao().getRecentMemories(3000), now, nudged, zone)
+                if (n != null) {
+                    val e = n.person
+                    val phone = e.phone?.takeIf { e.linked && it.isNotBlank() }
+                    val action = if (phone != null) AgentAction(
+                        0, AgentId.KEEP, com.keepsakeai.app.people.KeepInTouch.title(n), "You usually see each other every ${n.usualGapDays / 7} weeks or so.",
+                        tool = "reach", args = org.json.JSONObject().put("name", e.name).put("phone", phone).toString(), key = "keep:${e.key}:$wk",
+                    ) else AgentAction(
+                        0, AgentId.KEEP, com.keepsakeai.app.people.KeepInTouch.title(n), "You usually see each other every ${n.usualGapDays / 7} weeks or so.",
+                        tool = "add_todo", args = org.json.JSONObject().put("text", "Catch up with ${e.name.split(" ").first()}").toString(), key = "keep:${e.key}:$wk",
+                    )
+                    if (propose(app, listOf(action)) > 0) prefs.edit().putLong("p:${e.key}", now).apply()
+                }
+                prefs.edit().putString("week", wk).apply()
+            }
+        }
+
         // Your year: from 26 Dec to 7 Jan, once.
         if (on(AgentId.YEAR)) runCatching { YearWrap.run(app, force = only == AgentId.YEAR) }
 
