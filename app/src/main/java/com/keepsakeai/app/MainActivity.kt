@@ -385,7 +385,13 @@ class MainActivity : FragmentActivity() {
         // Shares from other apps open the note popup first; nothing is saved until you tap save.
         if (intent.action == Intent.ACTION_SEND) {
             val type = intent.type.orEmpty()
-            if (type.startsWith("text/")) {
+            val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            // A chat exported from WhatsApp (a .txt, or a .zip holding one): keep its plans and details as one card.
+            val chat = if (stream != null && (type.startsWith("text/") || type == "application/zip")) com.keepsakeai.app.chat.ChatFile.read(this, stream, type) else null
+            if (chat != null && com.keepsakeai.app.chat.WhatsAppChat.looksLike(chat.second)) {
+                viewModel.importWhatsAppChat(chat.first ?: intent.getStringExtra(Intent.EXTRA_SUBJECT), chat.second)
+            } else if (type.startsWith("text/")) {
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
                 val full = if (subject.isNotBlank() && subject !in sharedText) "$subject\n$sharedText" else sharedText

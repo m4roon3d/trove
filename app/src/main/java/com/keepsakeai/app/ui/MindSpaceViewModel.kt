@@ -329,6 +329,24 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun removeBoard(id: Long) { boardStore.remove(id); boards.value = boardStore.all() }
 
+    /** A WhatsApp chat export: only the lines about plans, dates, places and bookings go to the AI, and become one card. */
+    fun importWhatsAppChat(label: String?, text: String) {
+        viewModelScope.launch {
+            val name = com.keepsakeai.app.chat.WhatsAppChat.chatName(label)
+            val picked = withContext(Dispatchers.Default) {
+                com.keepsakeai.app.chat.WhatsAppChat.pick(com.keepsakeai.app.chat.WhatsAppChat.parse(text), java.time.LocalDateTime.now())
+            }
+            if (picked.isEmpty()) { statusMessage.value = "Nothing about plans or dates in that chat lately"; return@launch }
+            isCapturing.value = true
+            val saved = runCatching {
+                pipeline.save(com.keepsakeai.app.chat.WhatsAppChat.text(name, picked), CaptureSource.SHARE_SHEET, hint = com.keepsakeai.app.chat.WhatsAppChat.HINT)
+            }.getOrNull()
+            isCapturing.value = false
+            statusMessage.value = if (saved?.memoryId != null) "Kept the plans from your chat" + (name?.let { " with $it" } ?: "") else "Couldn't read that chat"
+            saved?.memoryId?.let { openMemory(it) }
+        }
+    }
+
     fun runSemanticSearch(query: String) {
         searchQuery.value = query
         if (query.isBlank()) {
