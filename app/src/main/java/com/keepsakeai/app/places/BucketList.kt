@@ -93,7 +93,7 @@ object BucketList {
 
     /** Called when a geofence fires: "You're near Third Wave Coffee — it's on your bucket list". */
     suspend fun nudgeNear(app: MindSpaceApp, memoryId: Long) {
-        val m = app.database.dao().getRecentMemories(2000).firstOrNull { it.id == memoryId } ?: return
+        val m = app.database.dao().getMemoryById(memoryId) ?: return
         if (!isPlace(m)) return
         val now = System.currentTimeMillis()
         if (!dueForNudge(lastNudged(app, m.id), now)) return
