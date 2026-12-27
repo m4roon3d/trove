@@ -62,7 +62,8 @@ object AgentTools {
                 mapOf("query" to ("string" to "the question")), listOf("query")),
             fn("maps_search", "Google Maps lookup for real places: stays, restaurants, sights and shops in or near a place, with rating, price, " +
                 "opening hours and closed days. Name the town, e.g. \"3 well-rated mid-range stays near Yercaud lake\" or \"is Lady's Seat open on Monday\".",
-                mapOf("query" to ("string" to "what to find, with the town")), listOf("query")),
+                mapOf("query" to ("string" to "what to find, with the town"),
+                    "near_me" to ("boolean" to "true to search around the phone's current position, for places nearby")), listOf("query")),
             fn("open_list", "Things the user wants to do some day: films and shows to watch, places to try, books, music, dishes to cook, events, people to meet. " +
                 "Also their food & drink taste.", emptyMap()),
             fn("person", "What the user has saved about a person: notes and related cards.", mapOf("name" to ("string" to "their name")), listOf("name")),
@@ -152,7 +153,10 @@ object AgentTools {
                     com.keepsakeai.app.capture.LinkContentExtractor.fetch(url)?.let { "${it.title}\n${it.bodyText}" }?.take(6000) ?: "Couldn't read that page."
                 }
                 "web_search" -> app.mindPilotClient.webAnswer(a.optString("query"))?.take(3000) ?: "Web search isn't available right now."
-                "maps_search" -> app.mindPilotClient.mapsAnswer(a.optString("query"))?.take(3500) ?: "Maps search isn't available right now."
+                "maps_search" -> {
+                    val near = if (a.optBoolean("near_me")) com.keepsakeai.app.context.DeviceContext.currentLatLng(app) else null
+                    app.mindPilotClient.mapsAnswer(a.optString("query"), near)?.take(3500) ?: "Maps search isn't available right now."
+                }
                 "open_list" -> {
                     val kinds = setOf("watch", "try_place", "read", "listen", "cook", "event", "meet", "photograph", "visit", "learn")
                     val open = app.database.dao().openIntents().filter { it.kind in kinds }.take(40)

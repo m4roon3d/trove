@@ -1229,6 +1229,38 @@ class MindSpaceViewModel(
         }
     }
 
+    private val eatPrefs get() = app.getSharedPreferences("eat_tonight", android.content.Context.MODE_PRIVATE)
+
+    /** The people offered on the "Where should we eat tonight?" card. Never the user, nor anyone they removed from it. */
+    val eatCompany = MutableStateFlow<List<String>>(emptyList())
+
+    fun refreshEatCompany() {
+        viewModelScope.launch {
+            eatCompany.value = withContext(Dispatchers.IO) {
+                val money = com.keepsakeai.app.data.preferences.MoneyPrefs(app)
+                val self = listOfNotNull(
+                    money.payeeName.ifBlank { null },
+                    money.upiId.ifBlank { null },
+                    com.keepsakeai.app.people.ContactsBook.ownerName(app),
+                ) + runCatching { dao.getFacts() }.getOrDefault(emptyList())
+                    .mapNotNull { com.keepsakeai.app.people.EatCompany.nameFromFact(it.fact) } +
+                    eatPrefs.getStringSet("me", emptySet()).orEmpty()
+                val outings = dao.getRecentMemories(1500).flatMap { com.keepsakeai.app.places.Together.people(it) }
+                com.keepsakeai.app.people.EatCompany.usual(
+                    outings, entityStore.all(), self, eatPrefs.getStringSet("skip", emptySet()).orEmpty()
+                )
+            }
+        }
+    }
+
+    /** Takes a name off the dinner card for good. [isMe] also treats it as one of the user's own names. */
+    fun skipEatCompany(name: String, isMe: Boolean) {
+        val key = if (isMe) "me" else "skip"
+        eatPrefs.edit().putStringSet(key, eatPrefs.getStringSet(key, emptySet()).orEmpty() + name).apply()
+        eatCompany.value = eatCompany.value - name
+        refreshEatCompany()
+    }
+
     /** Bumped to bring the Pilot tab forward with an answer on its way. */
     val showPilot = MutableStateFlow(0)
 

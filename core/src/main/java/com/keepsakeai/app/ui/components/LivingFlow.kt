@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -156,6 +157,7 @@ fun Pill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val c = LocalFlow.current
     val interaction = remember { MutableInteractionSource() }
@@ -166,7 +168,10 @@ fun Pill(
             .clip(shape)
             .background(if (selected) c.chipSelected else c.glass)
             .border(1.dp, if (selected) Color.Transparent else c.glassBorder, shape)
-            .clickable(interaction, null, onClick = onClick)
+            .then(
+                if (onLongClick == null) Modifier.clickable(interaction, null, onClick = onClick)
+                else Modifier.combinedClickable(interaction, null, onLongClick = onLongClick, onClick = onClick)
+            )
             .padding(horizontal = Gap.l, vertical = Gap.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center

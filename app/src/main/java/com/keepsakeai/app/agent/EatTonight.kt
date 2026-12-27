@@ -13,7 +13,8 @@ object EatTonight {
         else append("Check upcoming for tonight's plans and who they're with. ")
         append(
             "Read open_list for their food & drink taste (loved places, cuisines, places they want to try, places marked not again) " +
-                "and the weather for tonight. Use maps_search near the user for places open tonight that fit: give exactly 3 picks, " +
+                "and the weather for tonight. Use maps_search with near_me true, naming the user's area from their location, for places " +
+                "within about 5 km that are open tonight and fit: give exactly 3 picks, " +
                 "one they already love, one from their want-to-try list if any is open, and one new place that fits their taste. " +
                 "Avoid anything marked not again. If rain is likely, prefer places that are easy to reach. For each: name, area, why it " +
                 "fits, rough price for two, rating, and closing time. Keep the \"Places from Google Maps\" line. Answer in the reply; " +
