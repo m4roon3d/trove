@@ -150,6 +150,7 @@ fun GradientCard(
     )
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Pill(
     text: String,
