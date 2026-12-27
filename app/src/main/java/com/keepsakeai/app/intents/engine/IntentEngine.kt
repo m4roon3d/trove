@@ -179,7 +179,7 @@ object IntentEngine {
         val mid = i.memoryId ?: return
         if (i.kind !in bucketKinds) return
         val dao = app.database.dao()
-        val m = dao.getRecentMemories(5000).firstOrNull { it.id == mid } ?: return
+        val m = dao.getMemoryById(mid) ?: return
         val done = status == DONE
         if (BucketList.isDone(m) != done) dao.updateMemory(BucketList.withDone(m, done))
     }

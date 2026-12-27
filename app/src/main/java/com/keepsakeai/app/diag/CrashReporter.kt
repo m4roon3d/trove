@@ -54,6 +54,7 @@ object CrashReporter {
                 appendLine("Why: $why")
                 last.description?.takeIf { it.isNotBlank() }?.let { appendLine("Details: $it") }
                 appendLine("Memory at the time: ${last.pss / 1024} MB PSS, ${last.rss / 1024} MB RSS")
+                appendLine("trove was: ${importanceLabel(last.importance)} (${last.importance})")
                 // ANRs and native crashes come with a trace; the top of it is what matters.
                 runCatching { last.traceInputStream?.bufferedReader()?.use { r -> r.lineSequence().take(60).toList() } }.getOrNull()
                     ?.takeIf { it.isNotEmpty() }?.let { appendLine(); append(it.joinToString("\n")) }
@@ -71,10 +72,21 @@ object CrashReporter {
         reason == 6 -> "not responding (ANR)" // ApplicationExitInfo.REASON_ANR
         reason == 5 -> "crashed in native code" // REASON_CRASH_NATIVE
         reason == 3 && importance > 200 -> null // REASON_LOW_MEMORY while in the background: routine
-        reason == 3 -> "closed because the phone ran low on memory while you were using it" // REASON_LOW_MEMORY
+        reason == 3 && importance <= 100 -> "closed because the phone ran low on memory while you were using it" // REASON_LOW_MEMORY
+        // 125 a running service (song search, a voice note, Quick Snap), 200 visible behind another window.
+        reason == 3 -> "closed because the phone ran low on memory while trove was still active behind another app"
         reason == 9 -> "closed for using too many resources" // REASON_EXCESSIVE_RESOURCE_USAGE
         reason == 7 -> "failed to start" // REASON_INITIALIZATION_FAILURE
         else -> null
+    }
+
+    /** How visible trove was when it closed, in plain words, so a report shows whether you were in it. */
+    fun importanceLabel(importance: Int): String = when {
+        importance <= 100 -> "on screen"
+        importance <= 125 -> "running a service in the background"
+        importance <= 200 -> "visible behind another window"
+        importance <= 230 -> "doing something you'd notice in the background"
+        else -> "in the background"
     }
 
     fun clear(context: Context) { file(context).delete() }

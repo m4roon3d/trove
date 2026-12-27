@@ -35,7 +35,14 @@ import com.keepsakeai.app.ui.spend.isMoneyQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class MindSpaceViewModel(application: Application) : AndroidViewModel(application) {
+/**
+ * [savedState] keeps the cards you had open, so if Android closes trove in the background to free memory,
+ * coming back reopens them instead of starting from the home screen.
+ */
+class MindSpaceViewModel(
+    application: Application,
+    private val savedState: androidx.lifecycle.SavedStateHandle,
+) : AndroidViewModel(application) {
 
     private val app = application as MindSpaceApp
     private val dao = app.database.dao()
@@ -86,7 +93,10 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
     val pilotSources = MutableStateFlow<Map<Long, MemoryEntity>>(emptyMap())
     val currentPlace = MutableStateFlow<String?>(null)
     /** Memory pages open on top of everything; back steps through related memories. */
-    val memoryStack = MutableStateFlow<List<Long>>(emptyList())
+    val memoryStack = MutableStateFlow<List<Long>>(savedState.get<LongArray>(KEY_MEMORY_STACK)?.toList().orEmpty())
+    init {
+        viewModelScope.launch { memoryStack.collect { savedState[KEY_MEMORY_STACK] = it.toLongArray() } }
+    }
     fun openMemory(id: Long) { memoryStack.value = memoryStack.value + id }
     fun closeMemory() { memoryStack.value = memoryStack.value.dropLast(1) }
     fun closeAllMemories() { memoryStack.value = emptyList() }
@@ -1007,7 +1017,7 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val added = uris.mapNotNull { u -> withContext(Dispatchers.IO) { com.keepsakeai.app.capture.ImagePrep.importToSnaps(app, u) }?.toString() }
             if (added.isEmpty()) { statusMessage.value = "Couldn't add that photo."; return@launch }
-            val current = dao.getRecentMemories(5000).firstOrNull { it.id == m.id } ?: m
+            val current = dao.getMemoryById(m.id) ?: m
             val all = (current.photoUrisCsv.split(",").map { it.trim() }.filter { it.isNotBlank() } + added).distinct()
             dao.updateMemory(current.copy(photoUrisCsv = all.joinToString(",")))
             statusMessage.value = if (added.size == 1) "Photo added" else "${added.size} photos added"
@@ -2178,3 +2188,6 @@ class MindSpaceViewModel(application: Application) : AndroidViewModel(applicatio
 private const val NOTE_HINT = "The user added a note when saving this, after \"My note:\". It's in their own words and matters most: " +
     "let it shape the title, collection and tags, keep its meaning in the summary, and act on what it asks " +
     "(a reminder, a to-do, a trip or plan this belongs to)."
+
+/** Saved-state key for the cards that are open, in order. */
+private const val KEY_MEMORY_STACK = "memory_stack"

@@ -47,8 +47,53 @@ class SemanticVectorSearch(private val keyStore: ApiKeyStore) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) = size > 60
     }
 
-    /** Decoded card vectors by card id, keyed on the stored text so an update re-decodes. */
-    private val decoded = HashMap<Long, Pair<Int, FloatArray>>()
+    /** Decoded card vectors by card id, keyed on a fingerprint of the stored text so an update re-decodes. */
+    private val decoded = HashMap<Long, Pair<String, FloatArray>>()
+
+    /**
+     * Where to read stored vectors when cards arrive without them (lists loaded with MEMORY_LIGHT_COLUMNS).
+     * Set by the app once the database is open.
+     */
+    interface VectorSource {
+        /** Fingerprints ([sigOf]) of the stored vectors of [ids]. */
+        suspend fun sigs(ids: List<Long>): Map<Long, String>
+        /** The stored vectors of [ids], as text. */
+        suspend fun vectors(ids: List<Long>): Map<Long, String>
+    }
+
+    var vectorSource: VectorSource? = null
+
+    /** Same as the database's EMBEDDING_SIG_SQL: length, a colon, then the first 48 characters. */
+    private fun sigOf(csv: String) = "${csv.length}:${csv.take(48)}"
+
+    /** Lets go of decoded vectors and cached queries; they're read back from the database on the next search. */
+    fun trimMemory() {
+        synchronized(decoded) { decoded.clear() }
+        synchronized(queryCache) { queryCache.clear() }
+    }
+
+    /**
+     * Makes sure [decoded] holds the current vector for each card in [cards] that came without one. Reads the
+     * vectors 100 at a time, so a search over thousands of cards never holds all their text at once.
+     */
+    private suspend fun loadMissing(cards: List<MemoryEntity>) {
+        val src = vectorSource ?: return
+        val ids = cards.filter { it.embeddingCsv.isEmpty() }.map { it.id }
+        for (chunk in ids.chunked(500)) {
+            val sigs = src.sigs(chunk)
+            val stale = chunk.filter { id ->
+                val sig = sigs[id] ?: return@filter false
+                if (sig == "0:") { synchronized(decoded) { decoded.remove(id) }; false }
+                else synchronized(decoded) { decoded[id]?.first != sig }
+            }
+            for (part in stale.chunked(100)) {
+                src.vectors(part).forEach { (id, csv) ->
+                    val v = decodeVector(csv)
+                    synchronized(decoded) { decoded[id] = sigOf(csv) to v }
+                }
+            }
+        }
+    }
 
     /** "Related cards" cut-off: Gemini scores run higher than on-device ones, even for loosely related cards. */
     fun relatedThreshold(): Float = if (keyStore.geminiKey.isNotBlank()) 0.62f else 0.2f
@@ -78,7 +123,9 @@ class SemanticVectorSearch(private val keyStore: ApiKeyStore) {
 
     private fun vectorOf(mem: MemoryEntity): FloatArray {
         val csv = mem.embeddingCsv
-        val sig = csv.length * 31 + csv.hashCode()
+        // Came without its vector: [loadMissing] has already put the stored one in the cache, if there is one.
+        if (csv.isEmpty()) return synchronized(decoded) { decoded[mem.id]?.second } ?: FloatArray(0)
+        val sig = sigOf(csv)
         synchronized(decoded) { decoded[mem.id]?.takeIf { it.first == sig }?.let { return it.second } }
         val v = decodeVector(csv)
         synchronized(decoded) { decoded[mem.id] = sig to v }
@@ -91,6 +138,7 @@ class SemanticVectorSearch(private val keyStore: ApiKeyStore) {
         topK: Int = 8
     ): List<ScoredMemory> = withContext(Dispatchers.Default) {
         if (query.isBlank() || memories.isEmpty()) return@withContext emptyList()
+        loadMissing(memories)
         val gemini = embedQuery(query)
         val local = computeLocalHashedEmbedding(query)
 

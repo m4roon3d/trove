@@ -23,11 +23,15 @@ class EmbedIndexWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         val app = applicationContext as MindSpaceApp
         if (app.apiKeyStore.geminiKey.isBlank()) return Result.success()
         val dao = app.database.dao()
-        val todo = dao.getRecentMemories(20_000).filter { !isCurrent(it.embeddingCsv) }
+        // Just the ids, picked in the database: this runs at every start, and reading every card with its vector
+        // would hold thousands of vectors in memory at once. Cards are read 50 at a time below.
+        val todo = dao.memoryIdsNeedingEmbedding(SemanticVectorSearch.DIMS)
         val prefs = app.getSharedPreferences("embed_index", Context.MODE_PRIVATE)
         prefs.edit().putInt("left", todo.size).apply()
         var left = todo.size
-        for (batch in todo.chunked(50)) {
+        for (ids in todo.chunked(50)) {
+            val batch = ids.mapNotNull { dao.getMemoryById(it) }
+            if (batch.isEmpty()) { left -= ids.size; continue }
             val vecs = app.vectorSearch.embedMany(batch.map { Explorations.embedText(it.title, it.aiSummary, it.rawContent, it.tagsCsv) })
                 ?: return Result.retry()
             batch.zip(vecs).forEach { (m, v) ->
@@ -35,7 +39,7 @@ class EmbedIndexWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 val fresh = dao.getMemoryById(m.id) ?: return@forEach
                 dao.updateMemory(fresh.copy(embeddingCsv = app.vectorSearch.encodeVector(v)))
             }
-            left -= batch.size
+            left -= ids.size
             prefs.edit().putInt("left", left).apply()
         }
         prefs.edit().putLong("done_at", System.currentTimeMillis()).apply()

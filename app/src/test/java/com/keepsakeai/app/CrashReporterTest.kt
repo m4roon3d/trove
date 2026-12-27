@@ -27,5 +27,8 @@ class CrashReporterTest {
         assertTrue(CrashReporter.exitReason(4, null) == null)              // REASON_CRASH: our own handler has it
         assertTrue(CrashReporter.exitReason(3, "low memory", importance = 400) == null) // cleared from the background
         assertTrue(CrashReporter.exitReason(3, "low memory", importance = 100)!!.contains("while you were using it"))
+        assertTrue(CrashReporter.exitReason(3, "low memory", importance = 125)!!.contains("behind another app")) // a service kept it alive
+        assertTrue(CrashReporter.importanceLabel(100) == "on screen")
+        assertTrue(CrashReporter.importanceLabel(400) == "in the background")
     }
 }

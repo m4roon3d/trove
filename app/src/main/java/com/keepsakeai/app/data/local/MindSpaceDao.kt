@@ -8,20 +8,47 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Every memory column except the search vector, which comes back blank. A Gemini vector is about 12,000 characters
+ * per card, so lists that keep all cards in memory (the home feed, search, Pilot) use this and leave vectors on disk.
+ * Saving a card that came from such a list keeps its stored vector: see [MindSpaceDatabase]'s keep-vector trigger.
+ */
+const val MEMORY_LIGHT_COLUMNS =
+    "id, title, rawContent, aiSummary, collectionName, source, sourceUrl, tagsCsv, '' AS embeddingCsv, threadKey, photoUrisCsv, createdAt, lat, lng"
+
+/** A short fingerprint of a stored vector (its length and first characters), to tell when a cached copy is stale. */
+const val EMBEDDING_SIG_SQL = "length(embeddingCsv) || ':' || substr(embeddingCsv, 1, 48)"
+
+data class MemoryVectorSig(val id: Long, val sig: String)
+data class MemoryVector(val id: Long, val embeddingCsv: String)
+
 @Dao
 interface MindSpaceDao {
 
-    @Query("SELECT * FROM memories ORDER BY createdAt DESC")
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories ORDER BY createdAt DESC")
     fun observeAllMemories(): Flow<List<MemoryEntity>>
 
-    @Query("SELECT * FROM memories WHERE collectionName = :collection ORDER BY createdAt DESC")
+    @Query("SELECT id, $EMBEDDING_SIG_SQL AS sig FROM memories WHERE id IN (:ids)")
+    suspend fun embeddingSigs(ids: List<Long>): List<MemoryVectorSig>
+
+    @Query("SELECT id, embeddingCsv FROM memories WHERE id IN (:ids)")
+    suspend fun embeddingsFor(ids: List<Long>): List<MemoryVector>
+
+    /** Cards whose vector is missing or isn't [dims] long (an on-device or retired-model vector), newest first. */
+    @Query(
+        "SELECT id FROM memories WHERE embeddingCsv = '' OR " +
+            "length(embeddingCsv) - length(replace(embeddingCsv, ',', '')) + 1 != :dims ORDER BY createdAt DESC LIMIT :limit"
+    )
+    suspend fun memoryIdsNeedingEmbedding(dims: Int, limit: Int = 20_000): List<Long>
+
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories WHERE collectionName = :collection ORDER BY createdAt DESC")
     fun observeMemoriesByCollection(collection: String): Flow<List<MemoryEntity>>
 
     @Query("SELECT DISTINCT collectionName FROM memories ORDER BY collectionName ASC")
     fun observeCollections(): Flow<List<String>>
 
     @Query("""
-        SELECT * FROM memories 
+        SELECT $MEMORY_LIGHT_COLUMNS FROM memories 
         WHERE title LIKE '%' || :query || '%' 
            OR rawContent LIKE '%' || :query || '%' 
            OR aiSummary LIKE '%' || :query || '%' 
@@ -39,10 +66,11 @@ interface MindSpaceDao {
     @androidx.room.Update
     suspend fun updateMemory(memory: MemoryEntity)
 
-    @Query("SELECT * FROM memories ORDER BY createdAt DESC LIMIT :limit")
+    /** The newest cards, without their search vectors (rank them with SemanticVectorSearch, which loads vectors by id). */
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories ORDER BY createdAt DESC LIMIT :limit")
     suspend fun getRecentMemories(limit: Int = 15): List<MemoryEntity>
 
-    @Query("SELECT * FROM memories WHERE createdAt >= :from AND createdAt < :to ORDER BY createdAt DESC")
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories WHERE createdAt >= :from AND createdAt < :to ORDER BY createdAt DESC")
     suspend fun memoriesBetween(from: Long, to: Long): List<MemoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -207,8 +235,13 @@ interface MindSpaceDao {
     suspend fun getFacts(): List<PersonalFactEntity>
 
     // Backup / restore
-    @Query("SELECT * FROM memories")
+    /** All cards, without their search vectors. */
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories")
     suspend fun getAllMemories(): List<MemoryEntity>
+
+    /** All cards with their search vectors, for a backup. Heavy: use [getAllMemories] for anything else. */
+    @Query("SELECT * FROM memories")
+    suspend fun getAllMemoriesWithVectors(): List<MemoryEntity>
 
     @Query("SELECT * FROM expenses")
     suspend fun getAllExpenses(): List<ExpenseEntity>
@@ -243,7 +276,7 @@ interface MindSpaceDao {
     @Delete
     suspend fun deleteFact(fact: PersonalFactEntity)
 
-    @Query("SELECT * FROM memories WHERE threadKey = :threadKey ORDER BY createdAt DESC")
+    @Query("SELECT $MEMORY_LIGHT_COLUMNS FROM memories WHERE threadKey = :threadKey ORDER BY createdAt DESC")
     fun observeMemoriesByThread(threadKey: String): Flow<List<MemoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

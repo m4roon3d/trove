@@ -56,7 +56,7 @@ object BackupManager {
     suspend fun export(context: Context, uri: Uri, password: CharArray): Summary = withContext(Dispatchers.IO) {
         val app = context.applicationContext as MindSpaceApp
         val dao = app.database.dao()
-        val mem = dao.getAllMemories()
+        val mem = dao.getAllMemoriesWithVectors()
         val exp = dao.getAllExpenses()
         val pend = dao.getAllPending()
         val facts = dao.getFacts()

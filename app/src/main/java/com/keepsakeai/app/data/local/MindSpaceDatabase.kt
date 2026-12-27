@@ -47,6 +47,21 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * Cards in the big in-memory lists are loaded without their search vector (see MEMORY_LIGHT_COLUMNS), so saving one
+ * of them writes a blank vector. This trigger puts the stored vector back in that case, so no edit path can lose it.
+ * Nothing in trove clears a vector on purpose. A trigger isn't part of Room's schema check, so no version bump.
+ */
+object KeepVectorTrigger : RoomDatabase.Callback() {
+    const val SQL = "CREATE TRIGGER IF NOT EXISTS memories_keep_vector AFTER UPDATE OF embeddingCsv ON memories " +
+        "WHEN NEW.embeddingCsv = '' AND OLD.embeddingCsv != '' " +
+        "BEGIN UPDATE memories SET embeddingCsv = OLD.embeddingCsv WHERE id = NEW.id; END"
+
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        db.execSQL(SQL)
+    }
+}
+
 class Converters {
     @TypeConverter
     fun fromSource(value: CaptureSource): String = value.name
@@ -103,6 +118,7 @@ abstract class MindSpaceDatabase : RoomDatabase() {
                     // shows it) rather than delete every memory. Only very old versions with no upgrade path are reset.
                     .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5)
                     .fallbackToDestructiveMigrationOnDowngrade()
+                    .addCallback(KeepVectorTrigger)
                     .build()
                 INSTANCE = instance
                 instance

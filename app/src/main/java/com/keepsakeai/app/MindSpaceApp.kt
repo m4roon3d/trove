@@ -14,7 +14,7 @@ import com.keepsakeai.app.worker.DailyDigestWorker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
-class MindSpaceApp : Application() {
+class MindSpaceApp : Application(), coil.ImageLoaderFactory {
 
     /** Background scope for fire-and-forget work such as audit logging. */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -64,7 +64,13 @@ class MindSpaceApp : Application() {
                 }
             }
         }
-        vectorSearch = SemanticVectorSearch(apiKeyStore)
+        vectorSearch = SemanticVectorSearch(apiKeyStore).also { search ->
+            // Big card lists are loaded without their vectors; search reads the vectors it needs from here.
+            search.vectorSource = object : SemanticVectorSearch.VectorSource {
+                override suspend fun sigs(ids: List<Long>) = database.dao().embeddingSigs(ids).associate { it.id to it.sig }
+                override suspend fun vectors(ids: List<Long>) = database.dao().embeddingsFor(ids).associate { it.id to it.embeddingCsv }
+            }
+        }
         ocrProcessor = OcrProcessor(this)
 
         scheduleDailyMindSuggest()
@@ -90,13 +96,27 @@ class MindSpaceApp : Application() {
         )
     }
 
-    /** Out of sight: let go of cached pictures so Android is less likely to clear trove out of memory. */
+    /**
+     * Pictures for cards and phone files. The memory cache is held to 15% of trove's memory allowance (Coil's default
+     * is 25%), so a long scroll through photos doesn't leave trove one of the biggest apps on a phone short of memory.
+     */
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.15).build() }
+        .build()
+
+    /**
+     * Out of sight, or the phone is short of memory: let go of cached pictures and decoded search vectors, so Android
+     * is less likely to close trove. Both come back from disk when they're needed.
+     */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) runCatching {
+        val shortOfMemory = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || shortOfMemory) runCatching {
             val loader = coil.Coil.imageLoader(this)
-            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) loader.memoryCache?.clear()
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || shortOfMemory) loader.memoryCache?.clear()
             else loader.memoryCache?.trimMemory(level)
+            if (::vectorSearch.isInitialized) vectorSearch.trimMemory()
         }
     }
 }
