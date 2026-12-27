@@ -87,6 +87,16 @@ object ContactsBook {
         return list
     }
 
+    /** The phone owner's own name from the "Me" card in contacts, when there is one and contacts are allowed. */
+    fun ownerName(ctx: Context): String? {
+        if (!allowed(ctx)) return null
+        return runCatching {
+            ctx.contentResolver.query(
+                ContactsContract.Profile.CONTENT_URI, arrayOf(ContactsContract.Profile.DISPLAY_NAME), null, null, null
+            )?.use { c -> if (c.moveToFirst()) c.getString(0)?.trim()?.takeIf { it.isNotEmpty() } else null }
+        }.getOrNull()
+    }
+
     fun byKey(ctx: Context, key: String?): PhoneContact? = key?.let { k -> all(ctx).firstOrNull { it.key == k } }
 
     private fun read(ctx: Context): List<PhoneContact> {
